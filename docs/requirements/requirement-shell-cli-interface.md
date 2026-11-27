@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-interface.md  
-**Status**: Active (Version 3.13.6) — `self-install` place verb; Version SSOT `1.38.0`; menu child **102** `records`; about cache lines follow storage 1.7.0; `interactive` also `requirement-login-interactive-hook`  
+**Status**: Active (Version 3.14.0) — `self-install` place verb; Version SSOT `1.39.0`; front **1** / **5** / **6** / **7** / **9**; `--uname-s` / `--uname-a`; about cache lines follow storage 1.8.0; `interactive` also `requirement-login-interactive-hook`  
 **Area**: shell  
 **Key**: `requirement-shell-cli-interface`  
 **Philosophy**: CIAO **v2.10.2** / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered / Over-protect)
@@ -103,7 +103,7 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 
 `help` **MUST NOT** list backup, restore, or `print-sudoers-install-script` / `remove-project-sudoers`. `help` **MUST** list `setup` / `remove-lpu` / `print-sudoers` / `generate-sudoer-request` / `submit-sudoer-request` **only when** `app_main` routes them.
 
-`help` **MUST** list **test-purpose** verbs (`test-json-format`, `fence-test`) under a **separate heading** from **operational** Type 0 (submit, dest, setup, lifecycle). Privilege Type 0 does **not** mean “unit test.”
+`help` **MUST** list **test-purpose** verbs (`test-json-format`, `fence-test`) under a **separate heading** from **operational** Type 0 (submit, dest, setup, lifecycle). That same heading **and** Global Options **MUST** list `--uname-s WORD` and `--uname-a WORD`. Privilege Type 0 does **not** mean “unit test.” `--uname-s` is not a routed verb. Human `help` usage line and human `about` title follow `APP_LANG` (`Usage:` / `About / Diagnostics` in English). Topic-owner: `requirement-shell-cli-language`.
 
 ### 2.5 Implementation Notes (this project)
 
@@ -114,7 +114,7 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 | **Primary executable (live)** | `src/dns-cli` |
 | **Dispatcher** | `app_main` |
 | **Output SSOT** | `out_text` + wrappers including **`out_die_code`** |
-| **Version SSOT** | `VERSION="1.38.0"` hard-assign in `src/dns-cli` |
+| **Version SSOT** | `VERSION="1.39.0"` hard-assign in `src/dns-cli` |
 | **Install paths** | Global: `GLOBAL_BIN` default `/usr/local/bin`; User: `USER_BIN` default `${HOME}/.local/bin` |
 | **Primary install story** | User bin: `~/.local/bin/dns-cli` |
 | **Online channel env** | **Not product UX** (trimmed) |
@@ -136,7 +136,7 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 | `version` | Type 0 | `app_version` | Local `VERSION` only; no network |
 | `about` | Type 0 | `app_about` | Diagnostics: install presence, paths, user, shell, TTY; **Cache folder used**, **Cache folder (preferred)**, **Cache folder (1st fallback)**, **Cache folder (2nd fallback)** when that host has one (`requirement-shell-cli-storage`); **Persistence storage** `${HOME}/.local/${APP_NAME}`; **no** channel one-liner; **no** backup/sudoers fields |
 | `help` | Type 0 | `app_help` | Full usage in human mode; short JSON note in JSON mode |
-| `menu` / `main` | Type 0 | `app_default` | **Case 3** numbered main menu on TTY (family `DNS Features` + family `sudoers` + family `self-management` submenus); off-TTY help. Topic-owner: `requirement-shell-cli-default-interaction` — **Implemented**. Family tokens are **not** commands |
+| `menu` / `main` | Type 0 | `app_default` | **Case 3** numbered main menu on TTY (family `DNS Features` **1** + family `sudoers` **5** + family `self-management` **6** + `language` **7**); off-TTY help. Topic-owner: `requirement-shell-cli-default-interaction` — **Implemented**. Family tokens, including `language`, are **not** commands |
 | `setup` | Type 1 | `lpu_setup` | Create `dns-adm` + vault dir + F6 dest; ensure `/usr/local/bin/dns-review-hooks` when global binary exists; auto-queue `login-hook-elev` when sibling exists — **Implemented** |
 | `remove-lpu` | Type 1 | `lpu_remove` | F7 teardown — **Implemented** (1.5.0) |
 | `print-sudoers` | Type 0 | `lpu_print_sudoers` | **Print the sudoer file** (Table A `sudoers(5)` text) — **Implemented** (1.5.0) |
@@ -259,15 +259,16 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 | TP family / ID | Suite | Status | Note |
 |----------------|-------|--------|------|
 | **TP-CLI-01..13** | `tests/test_cli.sh` | have | includes stripped-verb fail-closed |
-| **TP-CLI-14** | `tests/test_cli.sh` | have | CI-M1 dual mention — each routed verb in ≥2 REQs |
-| **TP-CLI-15** | `tests/test_cli.sh` | have | CI-M1a — each verb has a `dns-cli …` sample on a topic-owner REQ |
-| **TP-CLI-18** | `tests/test_cli.sh` | have | `menu`/`main` header `${APP_NAME}(${VERSION}) - ${SHORT_DESC}`; TTY gray-italic explain; family DNS Features + sudoers; off-TTY help |
-| **TP-CLI-20** | `tests/test_cli.sh` | have | sudoers **71–73** and **76**; Back **0**; `sudoers` not dispatched |
-| **TP-CLI-21** | `tests/test_cli.sh` | have | invalid menu pick reprints the same numbered layer |
-| **TP-CLI-22** | `tests/test_cli.sh` | have | DNS **11–19**, **101**, and **102**; Back **0**; `dns` not dispatched |
-| **TP-CLI-23** | `tests/test_cli.sh` | have | finished listed command returns to the top list |
-| **TP-CLI-24** | `tests/test_cli.sh` | have | self-management **82** / **83** / **87–89**; Back **0**; `self-management` not dispatched |
-| **TP-FENCE-09..15** | `tests/test_cli.sh` | have | `fence-test` routed; testers listed apart from operational |
+| **TP-CLI-14** | `tests/test_docs.sh` | have | CI-M1 dual mention — each routed verb in ≥2 REQs |
+| **TP-CLI-15** | `tests/test_docs.sh` | have | CI-M1a — each verb has a `dns-cli …` sample on a topic-owner REQ |
+| **TP-CLI-18** | `tests/test_menu.sh` | have | `menu`/`main` header `${APP_NAME}(${VERSION}) - ${SHORT_DESC}`; TTY gray-italic explain; family DNS Features **1** + sudoers **5** + self-management **6** + language **7**; off-TTY help |
+| **TP-CLI-20** | `tests/test_menu.sh` | have | sudoers **51–53** and **56**; Back **0**; `sudoers` not dispatched |
+| **TP-CLI-21** | `tests/test_menu.sh` | have | invalid menu pick reprints the same numbered layer |
+| **TP-CLI-22** | `tests/test_menu.sh` | have | DNS **11–19**, **101**, and **102**; Back **0**; `dns` not dispatched |
+| **TP-CLI-23** | `tests/test_menu.sh` | have | finished listed command returns to the top list |
+| **TP-CLI-24** | `tests/test_menu.sh` | have | self-management **62**, **63**, **67–69**; Back **0**; `self-management` not dispatched |
+| **TP-UNAME** | `tests/test_uname.sh` | have | `util_uname`; `--uname-s` / `--uname-a`; cache kind; JSON die |
+| **TP-FENCE-09..15** | `tests/test_fence.sh` | have | `fence-test` routed; testers listed apart from operational |
 | **TP-LC-*** | `tests/test_local_lifecycle.sh` | have | lifecycle |
 
 **Matrix:** `reviews/requirement-test-matrix.md`  
@@ -277,6 +278,7 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 
 | Date | Status | Note |
 |------|--------|------|
+| 2026-11-27 | Active 3.14.0 | Version SSOT `1.39.0`. Front **1** / **5** / **6** / **7** / **9**. Help lists `--uname-s` and `--uname-a`. `language` is not a verb |
 | 2026-09-30 | Active 3.13.6 | Version SSOT `1.38.0`. DNS menu child **102** `records` (topic-owner default-interaction 1.10.0) |
 | 2026-09-30 | Active 3.13.5 | Version SSOT `1.37.0`. Menu children use prefix numbers (topic-owner default-interaction 1.9.0) |
 | 2026-09-30 | Active 3.13.4 | Version SSOT `1.36.0`. About cache lines still follow `requirement-shell-cli-storage` 1.7.0 |
@@ -303,6 +305,6 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 
 ---
 
-**Last Updated**: 2026-09-30 (3.13.6 — version SSOT 1.38.0; menu child **102** `records`)  
+**Last Updated**: 2026-11-27 (3.14.0 — version SSOT 1.39.0; front 1 / 5 / 6 / 7 / 9; `--uname-s` / `--uname-a`)  
 **Owner**: project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; **CIAO** (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).

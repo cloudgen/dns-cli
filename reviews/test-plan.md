@@ -3,9 +3,9 @@
 Maps **TP-*** coverage to `tests/`.  
 **Suite entry:** `./tests/run.sh`  
 **Ship unit (live):** `src/dns-cli`  
-**Product VERSION:** 1.38.0  
-**Last plan update:** 2026-09-30  
-**Last suite run:** PASS=1017 FAIL=0 SKIP=2 (2026-09-30; live A board **TP-CF-REC-01..09** and menu **102** in **TP-CLI-22**. Prior prefix-menu run was PASS=985. **TP-FENCE-07** still skips the live sibling dest `kind`)
+**Product VERSION:** 1.39.0  
+**Last plan update:** 2026-11-27  
+**Last suite run:** PASS=1127 FAIL=0 SKIP=2 (2026-11-27). Subjects dispatch from `tests/run.sh` (`cli`, `menu`, `actor`, `docs`, `fence`, `uname`, `language`, `lifecycle`, `vault`, `dns`, `ip`, `approver`, `lpu`, `request`, `all`). **TP-SUDOER-JSON-13** skips the live dest (INC-20260821-001). **TP-FENCE-07** skips the live sibling dest `kind` (INC-20260819-001). Prior run was PASS=1017 (2026-09-30).
 
 Status: **have** = automated today · **todo** = needed · **optional** · **n/a** · **skip** (environment)
 
@@ -57,32 +57,34 @@ Status: **have** = automated today · **todo** = needed · **optional** · **n/a
 | TP-CLI-11 | env -u HOME version | test_cli | class / defensive | **have** |
 | TP-CLI-12 | Linux preferred `/dev/shm/cache/cache-${APP_NAME}-${login}-$$`; Git Bash and Mac chains and about lines; silent skip of preferred; leaf mode 0700; not `/dev/shm/${APP_NAME}-${login}` | test_cli | requirement-shell-cli-storage | **have** |
 | TP-CLI-13 | backup/restore/sudoers verbs unknown | test_cli | requirement-bootstrap-chain · interface | **have** |
-| TP-CLI-14 | Dual mention: each routed verb in ≥2 REQs (CLI + topic-owner) | test_cli | requirement-shell-cli-interface CI-M1 | **have** |
-| TP-CLI-15 | Topic-owner has a complete `dns-cli …` sample per verb / vault store subcommand | test_cli | requirement-shell-cli-interface CI-M1a | **have** |
-| TP-CLI-16 | Every `requirement-*.md` has §1.1 Human-facing + one-sentence lead | test_cli | project-requirements human-intro standard | **have** |
+| TP-CLI-14 | Dual mention: each routed verb in ≥2 REQs (CLI + topic-owner) | test_docs | requirement-shell-cli-interface CI-M1 | **have** |
+| TP-CLI-15 | Topic-owner has a complete `dns-cli …` sample per verb / vault store subcommand | test_docs | requirement-shell-cli-interface CI-M1a | **have** |
+| TP-CLI-16 | Every `requirement-*.md` has §1.1 Human-facing + one-sentence lead | test_docs | project-requirements human-intro standard | **have** |
 | TP-CLI-17 | about Cache folder used / preferred / 1st / 2nd + persistency folder `${HOME}/.local/dns-cli` (no `$$`) | test_cli | requirement-shell-cli-storage | **have** |
-| TP-CLI-18 | `menu`/`main` header `${APP_NAME}(${VERSION}) - ${SHORT_DESC}`; TTY bold/italic nametag + SGR 3;37 explain; family DNS Features **1** + family sudoers **7** + family self-management **8**; Exit **9**; TTY `--json menu` ignores json; TTY `main`; off-TTY help | test_cli | requirement-shell-cli-default-interaction | **have** |
-| TP-CLI-19 | TTY empty argv draws the same numbered main menu | test_cli | requirement-shell-cli-zero-arguments · default-interaction | **have** |
-| TP-CLI-20 | sudoers **71–73** and **76**; Back **0**; no Exit row; `sudoers` is not a live command | test_cli | requirement-shell-cli-default-interaction | **have** |
-| TP-CLI-21 | Invalid pick on every numbered menu layer reprints that same list; a later listed pick still runs | test_cli | requirement-shell-cli-default-interaction | **have** |
-| TP-CLI-22 | DNS **11–19**, **101**, and **102** `records`; Back **0**; `dns` is not a live command; eleven DNS verbs | test_cli | requirement-shell-cli-default-interaction | **have** |
-| TP-CLI-23 | Finished listed command returns to the top list (DNS `ip`, sudoers `print-sudoers`, top-list shortcut) | test_cli | requirement-shell-cli-default-interaction | **have** |
-| TP-CLI-24 | Self-management **82** / **83** / **87–89**; Back **0**; **81** is not a row; `self-management` is not a live command; no online verbs | test_cli | requirement-shell-cli-default-interaction | **have** |
+| TP-CLI-18 | `menu`/`main` header `${APP_NAME}(${VERSION}) - ${SHORT_DESC}`; TTY bold/italic nametag + SGR 3;37 explain; family DNS Features **1** + family sudoers **5** + family self-management **6** + language **7**; Exit **9**; TTY `--json menu` ignores json; TTY `main`; off-TTY help | test_menu | requirement-shell-cli-default-interaction | **have** |
+| TP-CLI-19 | TTY empty argv draws the same numbered main menu | test_menu | requirement-shell-cli-zero-arguments · default-interaction | **have** |
+| TP-CLI-20 | sudoers **51–53** and **56**; Back **0**; no Exit row; `sudoers` is not a live command | test_menu | requirement-shell-cli-default-interaction | **have** |
+| TP-CLI-21 | Invalid pick on every numbered menu layer reprints that same list; a later listed pick still runs | test_menu | requirement-shell-cli-default-interaction | **have** |
+| TP-CLI-22 | DNS **11–19**, **101**, and **102** `records`; Back **0**; `dns` is not a live command; eleven DNS verbs | test_menu | requirement-shell-cli-default-interaction | **have** |
+| TP-CLI-23 | Finished listed command returns to the top list (DNS `ip`, sudoers `print-sudoers`, top-list shortcut) | test_menu | requirement-shell-cli-default-interaction | **have** |
+| TP-CLI-24 | Self-management **62**, **63**, **67–69**; Back **0**; **61** is not a row; `self-management` is not a live command; no online verbs | test_menu | requirement-shell-cli-default-interaction | **have** |
 | TP-CLI-25 | `prompt_ask` / `prompt_secret` assign `PROMPT_ASK_VALUE`; vault copies it; persistency ensure not captured | test_cli | requirement-shell-prompt | **have** |
 | TP-CLI-26 | persistency mkdir fail exits the parent (no version INFO after ERROR) | test_cli | requirement-shell-cli-storage | **have** |
 | TP-CLI-28 | `util_mktemp` under the cache leaf; refuses a `$$` file name; absent `mktemp` writes mode `0600` in that leaf; `util_mktemp_dir` under umask `0177` is mode `0700` and searchable | test_cli | requirement-shell-cli-storage · requirement-shell-temp-file-system | **have** |
 | TP-CLI-27 | No `$()` or backticks of `prompt_*` on non-comment lines | test_cli | requirement-shell-prompt · requirement-shell-script-coding | **have** |
-| TP-FENCE-08 | Type 0 `test-json-format` dest-legal vs token fail closed | test_cli | requirement-incorrect-json-format IJF-M11 | **have** |
-| TP-FENCE-09 | Type 0 `fence-test --file` dest-legal | test_cli | requirement-approval-fencing-condition AFC-M11 | **have** |
-| TP-FENCE-10 | `fence-test --file` not-a-JSON-object → fail closed | test_cli | requirement-approval-fencing-condition | **have** |
-| TP-FENCE-11 | `fence-test --dir` pass corpus succeeds | test_cli | requirement-approval-fencing-condition | **have** |
-| TP-FENCE-12 | `fence-test --dir --expect-match` match corpus succeeds | test_cli | requirement-approval-fencing-condition | **have** |
-| TP-FENCE-13 | `fence-test --dir` xor `--file` fail closed; Next: running ship unit | test_cli | requirement-approval-fencing-condition | **have** |
-| TP-FENCE-14 | `--expect-match` needs `--dir` | test_cli | requirement-approval-fencing-condition | **have** |
-| TP-FENCE-15 | Help lists testers apart from operational | test_cli | requirement-shell-cli-interface · requirement-domain-cloudflare-dns D-M7 | **have** |
-| TP-FENCE-16 | `test-json-format` missing `submit_app` is dest format fail | test_cli | requirement-incorrect-json-format IJF-M8 | **have** |
-| TP-FENCE-17 | sibling `submit_app` ≠ dest product is dest-legal | test_cli | requirement-incorrect-json-format IJF-M2 | **have** |
-| TP-PREV-01 | Prevention catalog names OPEN-T2 and PREV-SUDOERS-D | test_cli | requirement-privilege-prevention-set | **have** |
+| TP-UNAME | `util_uname`; `--uname-s` / `--uname-a`; cache kind; missing operand dies with `Next:`; `--debug` alone stays help | test_uname | requirement-shell-script-coding · requirement-shell-cli-storage | **have** |
+| TP-LANG | Language rows **71–98**; file mode **0600**; `DNS_CLI_LANG`; `用法:` / `关于 / 诊断`; `language` is not a verb | test_language | requirement-shell-cli-language | **have** |
+| TP-FENCE-08 | Type 0 `test-json-format` dest-legal vs token fail closed | test_fence | requirement-incorrect-json-format IJF-M11 | **have** |
+| TP-FENCE-09 | Type 0 `fence-test --file` dest-legal | test_fence | requirement-approval-fencing-condition AFC-M11 | **have** |
+| TP-FENCE-10 | `fence-test --file` not-a-JSON-object → fail closed | test_fence | requirement-approval-fencing-condition | **have** |
+| TP-FENCE-11 | `fence-test --dir` pass corpus succeeds | test_fence | requirement-approval-fencing-condition | **have** |
+| TP-FENCE-12 | `fence-test --dir --expect-match` match corpus succeeds | test_fence | requirement-approval-fencing-condition | **have** |
+| TP-FENCE-13 | `fence-test --dir` xor `--file` fail closed; Next: running ship unit | test_fence | requirement-approval-fencing-condition | **have** |
+| TP-FENCE-14 | `--expect-match` needs `--dir` | test_fence | requirement-approval-fencing-condition | **have** |
+| TP-FENCE-15 | Help lists testers apart from operational | test_fence | requirement-shell-cli-interface · requirement-domain-cloudflare-dns D-M7 | **have** |
+| TP-FENCE-16 | `test-json-format` missing `submit_app` is dest format fail | test_fence | requirement-incorrect-json-format IJF-M8 | **have** |
+| TP-FENCE-17 | sibling `submit_app` ≠ dest product is dest-legal | test_fence | requirement-incorrect-json-format IJF-M2 | **have** |
+| TP-PREV-01 | Prevention catalog names OPEN-T2 and PREV-SUDOERS-D | test_fence | requirement-privilege-prevention-set | **have** |
 | TP-SUDO-01..07 | util_sudo / util_chmod only call sites | test_cli | requirement-shell-sudo-command | **todo** |
 | TP-TEMP-01 | no `$$` scratch paths | test_cli | requirement-shell-temp-file-system | **todo** |
 
@@ -91,14 +93,14 @@ Status: **have** = automated today · **todo** = needed · **optional** · **n/a
 | TP-ID | Intent | Suite | Primary requirement(s) | Status |
 |-------|--------|-------|------------------------|--------|
 | TP-CF-ACTOR-01 | `submit` routed; no file fails closed | `tests/test_cli.sh` | requirement-dns-actor-table | **have** |
-| TP-CF-ACTOR-02 | `approve` routed | test_cli | requirement-dns-actor-table | **have** |
-| TP-CF-ACTOR-03 | `reject` routed | test_cli | requirement-dns-actor-table | **have** |
-| TP-CF-ACTOR-04 | `interactive` routed; `--json` fail closed | test_cli | requirement-dns-actor-table | **have** |
-| TP-CF-ACTOR-05 | help lists those verbs | test_cli | requirement-dns-actor-table · interface | **have** |
+| TP-CF-ACTOR-02 | `approve` routed | test_actor | requirement-dns-actor-table | **have** |
+| TP-CF-ACTOR-03 | `reject` routed | test_actor | requirement-dns-actor-table | **have** |
+| TP-CF-ACTOR-04 | `interactive` routed; `--json` fail closed | test_actor | requirement-dns-actor-table | **have** |
+| TP-CF-ACTOR-05 | help lists those verbs | test_actor | requirement-dns-actor-table · interface | **have** |
 | TP-CF-ACTOR-06 | empty argv is help | test_cli (TP-CLI-07) | requirement-dns-actor-table · zero-arguments | **have** |
-| TP-CF-ACTOR-07 | actor table MUST NOT absorb printer / submit-sudoer-request / sudoer-adm | test_cli | requirement-dns-actor-table ACT-M3a | **have** |
-| TP-CF-ACTOR-08 | dest MUST NOT fence on file-ownership (ACT-M7) | test_cli | requirement-dns-actor-table ACT-M7 | **have** |
-| TP-CF-ACTOR-09 | dest inbound fence is incorrect JSON format (ACT-M8) | test_cli | requirement-dns-actor-table ACT-M8 | **have** |
+| TP-CF-ACTOR-07 | actor table MUST NOT absorb printer / submit-sudoer-request / sudoer-adm | test_actor | requirement-dns-actor-table ACT-M3a | **have** |
+| TP-CF-ACTOR-08 | dest MUST NOT fence on file-ownership (ACT-M7) | test_actor | requirement-dns-actor-table ACT-M7 | **have** |
+| TP-CF-ACTOR-09 | dest inbound fence is incorrect JSON format (ACT-M8) | test_actor | requirement-dns-actor-table ACT-M8 | **have** |
 
 ### TP-CF-APR (login-hook plant / heal)
 
@@ -179,7 +181,7 @@ Status: **have** = automated today · **todo** = needed · **optional** · **n/a
 | TP-AV-05 | `help` lists `--vault-dir` and `CF_VAULT_DIR` | test_cf_vault | requirement-application-local-vault | **have** |
 | TP-AV-06 | specified vault works when `HOME=/tmp` | test_cf_vault | requirement-application-local-vault | **have** |
 | TP-AV-07 | no specify + no LPU → `lpu_missing` | test_cf_vault | requirement-application-local-vault | **have** |
-| TP-AV-08 | dest is local vaults; Type 2 dest is global vault from ordinary login | test_cli | requirement-application-local-vault AV-M11 | **have** |
+| TP-AV-08 | dest is local vaults; Type 2 dest is global vault from ordinary login | test_actor | requirement-application-local-vault AV-M11 | **have** |
 
 ### TP-LPU (dns-adm account)
 
@@ -297,12 +299,12 @@ Status: **have** = automated today · **todo** = needed · **optional** · **n/a
 | TP-CF-REQ-19 | Duplicate inbound same dest: keep latest; older superseded → declined; other dest stays | test_cf_request | requirement-dns-actor-table ACT-M4 | **have** |
 | TP-CF-REQ-20 | Login-hook `interactive` shows the waiting body as YAML, not a JSON object dump | test_cf_request | requirement-dns-actor-table ACT-M4 | **have** |
 | TP-CF-REQ-21 | Human dest `approve` / `reject` show the waiting body as YAML; `--json` stays JSON | test_cf_request | requirement-dns-actor-table ACT-M4 · requirement-cloudflare-dns-request REQ-M3a | **have** |
-| TP-ARSA-01 | software-dev class MUST consider actor / role / subject / approver even if no dest approver | test_cli | requirement-class-software-dev | **have** |
-| TP-ARSA-02 | catalog prints Actor / Role / Subject / Submitter / Approver; anyone or the actor itself | test_cli | requirement-actor-role-subject-approver | **have** |
-| TP-FENCE-01 | software-dev class MUST review dest fences; each Fence is an independent REQ or residual none | test_cli | requirement-class-software-dev §2.9 · AC-9 · AC-10 | **have** |
-| TP-FENCE-02 | requirement-incorrect-json-format exists; dest tables point at it | test_cli | requirement-incorrect-json-format · requirement-dns-actor-table | **have** |
-| TP-FENCE-03 | dest fence catalog REQ prints the closed dest table; `kind` is not a dest fence | test_cli | requirement-approval-fencing-condition | **have** |
-| TP-FENCE-04 | dest-owned sudoer allowlist includes `kind`; file-ownership dest-writes `submit_by` | test_cli | requirement-incorrect-json-format | **have** |
+| TP-ARSA-01 | software-dev class MUST consider actor / role / subject / approver even if no dest approver | test_actor | requirement-class-software-dev | **have** |
+| TP-ARSA-02 | catalog prints Actor / Role / Subject / Submitter / Approver; anyone or the actor itself | test_actor | requirement-actor-role-subject-approver | **have** |
+| TP-FENCE-01 | software-dev class MUST review dest fences; each Fence is an independent REQ or residual none | test_actor | requirement-class-software-dev §2.9 · AC-9 · AC-10 | **have** |
+| TP-FENCE-02 | requirement-incorrect-json-format exists; dest tables point at it | test_actor | requirement-incorrect-json-format · requirement-dns-actor-table | **have** |
+| TP-FENCE-03 | dest fence catalog REQ prints the closed dest table; `kind` is not a dest fence | test_actor | requirement-approval-fencing-condition | **have** |
+| TP-FENCE-04 | dest-owned sudoer allowlist includes `kind`; file-ownership dest-writes `submit_by` | test_actor | requirement-incorrect-json-format | **have** |
 | TP-FENCE-05 | queued sudoer body keys ⊆ dest-owned allowlist (`kind` present and dest-legal; no `submit_by`) | test_cf_lpu | requirement-incorrect-json-format IJF-M7 · IJF-M9 | **have** |
 | TP-FENCE-06 | dest-legal sudoer `kind` is not a DNS dest key | test_cf_request | requirement-incorrect-json-format IJF-M8 | **have** |
 | TP-FENCE-07 | live dest sudoer-cli unknown-key fence | test_cf_lpu | requirement-incorrect-json-format IJF-M9 · INC-20260819-001 CAPA 6 | **skip** |

@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-storage.md  
-**Status**: Active (Version 1.7.0 – cache folder; temp maker may be absent)  
+**Status**: Active (Version 1.8.0 – `util_uname -s`; language leaf; temp maker may be absent)  
 **Area**: shell  
 **Key**: `requirement-shell-cli-storage`  
 **Philosophy**: CIAO **v2.10.2** / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered / Over-protect)
@@ -72,8 +72,8 @@ Home leaf (already this login): `cache-${APP_NAME}-$$`.
 | Host | Preferred | 1st fallback | 2nd fallback |
 |------|-----------|--------------|--------------|
 | Linux (also Termux, and any host that is not Git Bash and not Mac) | `/dev/shm/cache/cache-${APP_NAME}-${login}-$$` | `/tmp/cache/cache-${APP_NAME}-${login}-$$` | `${HOME}/.cache/cache-${APP_NAME}-$$` |
-| Git Bash (`MSYSTEM`, or `uname -s` `MINGW*` / `MSYS*`) | `/tmp/cache/cache-${APP_NAME}-${login}-$$` | `${HOME}/AppData/Local/Temp/cache-${APP_NAME}-$$` | none |
-| Mac (`uname -s` `Darwin`) | `/tmp/cache/cache-${APP_NAME}-${login}-$$` | `${HOME}/Library/Caches/cache-${APP_NAME}-$$` | `${HOME}/cache/cache-${APP_NAME}-$$` |
+| Git Bash (`MSYSTEM`, or `util_uname -s` `MINGW*` / `MSYS*`) | `/tmp/cache/cache-${APP_NAME}-${login}-$$` | `${HOME}/AppData/Local/Temp/cache-${APP_NAME}-$$` | none |
+| Mac (`util_uname -s` `Darwin`) | `/tmp/cache/cache-${APP_NAME}-${login}-$$` | `${HOME}/Library/Caches/cache-${APP_NAME}-$$` | `${HOME}/cache/cache-${APP_NAME}-$$` |
 
 | Order label | Helper |
 |-------------|--------|
@@ -107,7 +107,8 @@ On Termux the chosen folder is scratch only (it may be `noexec`). Termux uses th
 4. **MUST NOT** use Type 1 `/var/dns-cli` as persistency.  
 5. **MUST NOT** use `${HOME}/.local/share/${APP_NAME}` as this product’s persistency shape.  
 6. **MUST NOT** use `${HOME}/.local/vaults/dns-cli/` as persistency (that is the vault).  
-7. **MUST NOT** store scratch/temps in persistency when a cache root is available.
+7. **MUST NOT** store scratch/temps in persistency when a cache root is available.  
+8. The language leaf is `${PERSISTENT_STORAGE_DIR}/language` (one line, mode **0600**). `DNS_CLI_LANG` wins for that process and **MUST NOT** write the file. Topic-owner: `requirement-shell-cli-language`.
 
 ### 2.4 Wire and diagnostics
 
@@ -142,7 +143,7 @@ Git Bash omits the 2nd fallback line. Its 1st fallback is `${HOME}/AppData/Local
 | **Persistency folder** | `${HOME}/.local/dns-cli` |
 | **Call sites** | `app_main`, `app_about`, install staging |
 | **Not used for** | Durable `/var/backup`; **Cloudflare vault** (`…/.local/vaults/dns-cli/`); install bin (`${HOME}/.local/bin`); F5 `/var/dns-cli` |
-| **Test-purpose** | `DNS_CLI_CACHE_HOST=linux\|gitbash\|mac` selects the chain. `DNS_CLI_CACHE_SKIP=preferred` skips tier 1 with no message. `DNS_CLI_MKTEMP_BIN` set (including empty) stands in for the temp maker. Operators do not set these |
+| **Test-purpose** | `DNS_CLI_CACHE_HOST=linux\|gitbash\|mac` selects the chain and still wins over `--uname-s`. `DNS_CLI_CACHE_SKIP=preferred` skips tier 1 with no message. `DNS_CLI_MKTEMP_BIN` set (including empty) stands in for the temp maker. `--uname-s WORD` overlays the `-s` line for this run (`DNS_CLI_UNAME_S`). `--uname-a WORD` overlays `-a` only (`DNS_CLI_UNAME_A`) and does not change the cache kind. Operators do not set these |
 
 ### 2.5a Example storage `util_*` (this product)
 
@@ -157,7 +158,7 @@ util_cache_host_kind() {
         printf '%s' "gitbash"
         return 0
     fi
-    case "$(uname -s 2>/dev/null)" in
+    case "$(util_uname -s)" in
         MINGW*|MSYS*) printf '%s' "gitbash" ;;
         Darwin) printf '%s' "mac" ;;
         *) printf '%s' "linux" ;;
@@ -418,7 +419,7 @@ When dns-cli runs on Termux, Git Bash, Windows cmd, or the same class (this logi
 | Termux: Linux cache chain; cache may be `noexec` and is scratch only | Exec a binary from the cache folder |
 | Git Bash and Windows cmd: same ceiling | Invoke Termux `pkg` because those hosts were detected |
 
-Detect: Termux — `uname` contains Android, or `PREFIX` / `TERMUX_VERSION` is set. Git Bash — `MSYSTEM` or `uname -s` is MINGW*/MSYS*. Windows cmd — `OS=Windows_NT` after excluding Git Bash, Cygwin, and WSL.
+Detect: Termux — `util_uname -a` contains Android, or `PREFIX` / `TERMUX_VERSION` is set. Git Bash — `MSYSTEM` or `util_uname -s` is MINGW*/MSYS*. Windows cmd — `OS=Windows_NT` after excluding Git Bash, Cygwin, and WSL. The product read is `util_uname`, not a raw `uname`.
 
 **This requirement:** cache and persistency stay under this login. Do not resolve scratch into `/etc`.
 
@@ -493,6 +494,7 @@ Detect: Termux — `uname` contains Android, or `PREFIX` / `TERMUX_VERSION` is s
 
 | Date | Status | Note |
 |------|--------|------|
+| 2026-11-27 | Active 1.8.0 | Cache kind reads `util_uname -s`. `--uname-s` overlays that line. `DNS_CLI_CACHE_HOST` still wins. Language leaf `${PERSISTENT_STORAGE_DIR}/language` mode **0600**. **TP-UNAME** |
 | 2026-08-03 | Active 1.0.0 | folder-backup staging |
 | 2026-08-13 | Active 1.1.0 | cli-template: scratch only |
 | 2026-08-18 | Active 1.3.0 | Storage `util_*` examples (§2.5a); AC-5 |
@@ -521,6 +523,6 @@ Detect: Termux — `uname` contains Android, or `PREFIX` / `TERMUX_VERSION` is s
 
 ---
 
-**Last Updated**: 2026-09-30  
+**Last Updated**: 2026-11-27  
 **Owner**: project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; **CIAO** (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).

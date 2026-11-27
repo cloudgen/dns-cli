@@ -4,9 +4,9 @@
 **Class:** software-development · **B = hop 1** from **A = selfmanaged** (online trimmed) · **local-only** install channel.  
 **Always load first:** `reviews/lessons.md`
 
-**Last plan update:** 2026-09-23  
-**Ship unit VERSION:** 1.34.0  
-**Suite baseline:** see `reviews/test-plan.md` (full `./tests/run.sh`; **TP-CLI-18** · **TP-CLI-20** · **TP-CLI-21** · **TP-CLI-22** · **TP-CLI-23** · **TP-CLI-24** have)
+**Last plan update:** 2026-11-27  
+**Ship unit VERSION:** 1.39.0  
+**Suite baseline:** see `reviews/test-plan.md` (full `./tests/run.sh`; **TP-CLI-18** · **TP-CLI-20** · **TP-CLI-21** · **TP-CLI-22** · **TP-CLI-23** · **TP-CLI-24** · **TP-UNAME** · **TP-LANG** have)
 
 ---
 
@@ -15,7 +15,7 @@
 | # | Check | Notes |
 |---|--------|--------|
 | P1 | Read `docs/requirements/index.md` | Class + architecture + shell + vault + domain DNS + LPU/three-layer |
-| P2 | Confirm ship unit `src/dns-cli` | `APP_NAME` / `VERSION` hard-assign (**1.34.0**) |
+| P2 | Confirm ship unit `src/dns-cli` | `APP_NAME` / `VERSION` hard-assign (**1.39.0**) |
 | P3 | Load `reviews/lessons.md` and re-check open L-* that still apply | Skip L-SUDOERS / restore lessons as parent-only |
 | P4 | Run `./tests/run.sh` | Record PASS/FAIL/SKIP in report |
 | P5 | Confirm install **channel** still local-only | No SCRIPT_URL product UX |
@@ -34,8 +34,8 @@
 | P18 | YAML review display | Dest `interactive` (login hook included) and human `approve` / `reject` show a clear waiting body as YAML, not a JSON object dump. Inbound file stays JSON. `--json` stays JSON. **TP-CF-REQ-20** · **TP-CF-REQ-21**. |
 | P19 | Type 2 sudo F3 `.local` owner (INC-20260909-001) | `${SYSTEM_USER_HOME}/.local` and persistency `${HOME}/.local/dns-cli` are **`dns-adm:dns-adm`**. Type 2 sudo **MUST** `chown` created F3 paths to `dns-adm`. Do not leave them `root:root`. Do not cite **003** to skip. Do not `chown` inbound JSON. Do not treat persistency ERROR + menu as fail-closed. Rechecked **1.31.0** (2026-09-17): still Open; login-hook skip is not this mkdir. |
 | P22 | Login-hook dest Cmnd (INC-20260917-001) | After dest `y` of `login-hook-elev`, `/etc/sudoers.d/dns-cli-dns-adm` grants **`/usr/local/bin/dns-review-hooks interactive`**, not dest doorbell `sudoer-review-hook`. Skip-before-`y` is designed. This product **MUST NOT** visudo. **MUST NOT** plant dest’s doorbell in `dns-adm` rc. |
-| P20 | Invalid menu pick reprints the same layer | Every numbered main-menu layer (main + DNS Features + sudoers) warns, reprints **that same** list, and reads again. Unused numbers / blank / garbage are not Exit. **TP-CLI-21**. |
-| P21 | Finished menu command returns to the top list | After a listed DNS Features, sudoers, self-management, or top-list shortcut command finishes, the operator sees **1 DNS Features** / **7 sudoers** / **8 self-management** / **9 Exit** again. Front Exit leaves. Submenu **0** goes back. **TP-CLI-23** · **TP-CLI-24**. |
+| P20 | Invalid menu pick reprints the same layer | Every numbered layer (front, DNS Features, sudoers, self-management, language) warns, reprints **that same** list, and reads again. Unused numbers / blank / garbage are not Exit. **9** on a side list is a wrong pick. **TP-CLI-21** · **TP-LANG**. |
+| P21 | Finished menu command returns to the top list | After a listed DNS Features, sudoers, self-management, or top-list shortcut command finishes, the operator sees **1 DNS Features** / **5 sudoers** / **6 self-management** / **7 language** / **9 Exit** again. Front Exit leaves. Submenu **0** goes back. A language pick that saves also returns to that front board. **TP-CLI-23** · **TP-CLI-24** · **TP-LANG**. |
 | P23 | Prompt `$()` capture (INC-20260917-002) | `prompt_ask` / `prompt_secret` assign `PROMPT_ASK_VALUE` in this shell. Stderr or `/dev/tty` does not allow `$()`. Persistency `out_die` in this shell (no ERROR then menu). **TP-CLI-25** · **TP-CLI-26** · **TP-CLI-27**. |
 | P25 | Cache folder per login and per process | Linux: `/dev/shm/cache/cache-${APP_NAME}-${login}-$$`, then `/tmp/cache/...`, then `${HOME}/.cache/cache-${APP_NAME}-$$`. Git Bash: `/tmp/cache/...`, then `${HOME}/AppData/Local/Temp/cache-${APP_NAME}-$$` (no 2nd fallback). Mac: `/tmp/cache/...`, then `${HOME}/Library/Caches/...`, then `${HOME}/cache/cache-${APP_NAME}-$$`. Home leaves omit the login. Skipped tier is silent. Leaf mode `0700`. A missing `mktemp` still writes a mode-`0600` file in that leaf. A scratch directory is mode `0700` (a directory at `0600` cannot be searched). **TP-CLI-06** · **TP-CLI-12** · **TP-CLI-17** · **TP-CLI-28**. |
 | P24 | Setup `.local` owner (INC-20260917-003) | After `mkdir -p` F5 vaults, `${SYSTEM_USER_HOME}/.local` is **`dns-adm:dns-adm`**. No `-R`. Do not cite **003**. Re-setup heals. **TP-LPU-09**. |
@@ -54,7 +54,9 @@
 | Three-layer | `requirement-three-layer-privilege-model.md` | Tables A/B/C + **§2.1a role table**; print sudoer file / generate+submit Implemented; Type 2 switch Implemented |
 | JSON sudoer file | `requirement-sudoer-json-file.md` | **§2.0 role table** (printer / submitter / `sudoer-adm`); generate dest + submit; `runas=dns-adm` |
 | Empty argv | `requirement-shell-cli-zero-arguments.md` | Off-TTY empty argv = help; TTY empty argv = main menu |
-| Default interaction | `requirement-shell-cli-default-interaction.md` | Family **DNS Features** **1** (**11–19**, **101**, **102** `records`) + family **sudoers** **7** (**71–73**, **76**) + family **self-management** **8** (**82**, **83**, **87–89**); Exit **9**; submenu Back **0**; no submenu Exit row; finished command returns to the top list; family tokens not commands; invalid pick reprints the same layer |
+| Default interaction | `requirement-shell-cli-default-interaction.md` | Family **DNS Features** **1** (**11–19**, **101**, **102** `records`) + family **sudoers** **5** (**51–53**, **56**) + family **self-management** **6** (**62**, **63**, **67–69**) + **language** **7** (**71–98**); Exit **9**; front **8** is not a row; submenu Back **0**; no submenu Exit row; finished command returns to the top list; family tokens not commands; invalid pick reprints the same layer |
+| Language | `requirement-shell-cli-language.md` | 28 codes; English **71**; Magyar **98**; no Finnish; file mode **0600**; `DNS_CLI_LANG` wins and does not write; `language` is not a verb |
+| Script coding | `requirement-shell-script-coding.md` | `set -u`; do-not-capture-read; local uname goes through `util_uname`; `--uname-s` / `--uname-a` are one parse |
 | Local self-management | `requirement-shell-local-self-management.md` | self-install/uninstall; dest 0700 local / 0755 global |
 | Output SSOT | `requirement-shell-output-requirements.md` | `out_*`; JSON errors |
 | Modular design | `requirement-shell-modular-function-design.md` | `cf_` domain prefix |

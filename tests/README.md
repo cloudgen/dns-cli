@@ -6,9 +6,13 @@
 ./tests/run.sh
 # or
 sh tests/run.sh
+sh tests/run.sh menu
+sh tests/run.sh uname
 ```
 
-Exit **0** when all assertions pass; **1** on failure; **2** if ship unit missing.
+One name runs that subject alone. Subjects: `cli`, `menu`, `actor`, `docs`, `fence`, `uname`, `language`, `lifecycle`, `vault`, `dns`, `ip`, `approver`, `lpu`, `request`, `all`.
+
+Exit **0** when all assertions pass; **1** on failure; **2** if the ship unit is missing or the subject name is unknown. The runner exports `DNS_CLI_LANG=en`.
 
 ## Layout
 
@@ -16,7 +20,13 @@ Exit **0** when all assertions pass; **1** on failure; **2** if ship unit missin
 |------|--------|-------------|
 | `run.sh` | Entrypoint | — |
 | `helpers.sh` | Asserts + isolated HOME | — |
-| `test_cli.sh` | CLI surface, Type N empty argv, offline reject, trimmed-verb reject, **dual mention**, actor-table split, dest fence catalog, **fence-test**, dest-owned `submit_app`, **per-login per-process cache folder + persistency folder**, **main-menu header + gray-italic rows**, **TTY empty argv menu**, **DNS Features + sudoers + self-management family submenus**, **invalid menu pick reprints same layer**, **finished command returns to top list**, **prompt `$()` capture**, **persistency fail-close parent** | **TP-CLI-*** (incl. **TP-CLI-17** · **TP-CLI-18** · **TP-CLI-19** · **TP-CLI-20** · **TP-CLI-21** · **TP-CLI-22** · **TP-CLI-23** · **TP-CLI-24** · **TP-CLI-25** · **TP-CLI-26**) · **TP-CF-ACTOR-*** · **TP-FENCE-01..04** · **TP-FENCE-08..17** |
+| `test_cli.sh` | CLI surface, Type N empty argv, offline reject, trimmed-verb reject, **per-login per-process cache folder + persistency folder**, **prompt `$()` capture**, **persistency fail-close parent** | **TP-CLI-01..13** · **TP-CLI-17** · **TP-CLI-25..28** |
+| `test_menu.sh` | Numbered boards: front **1** / **5** / **6** / **7** / **9**, DNS, sudoers, self-management | **TP-CLI-18..24** |
+| `test_actor.sh` | DNS actor routing, actor catalog, dest-fence requirement text | **TP-CF-ACTOR-*** · **TP-ARSA-*** · **TP-FENCE-01..04** · **TP-AV-08** |
+| `test_docs.sh` | Dual mention, samples, §1.1 Human-facing | **TP-CLI-14** · **TP-CLI-15** · **TP-CLI-16** |
+| `test_fence.sh` | `test-json-format`, `fence-test`, prevention catalog | **TP-FENCE-08..17** · **TP-PREV-01** |
+| `test_uname.sh` | `util_uname` and `--uname-s` / `--uname-a` | **TP-UNAME** |
+| `test_language.sh` | Display language **71–98** and the language file | **TP-LANG** |
 | `fixtures/fence-test/` | Local corpus for Type 0 `fence-test` (`pass/` / `match/`) | **TP-FENCE-09..14** |
 | `test_local_lifecycle.sh` | self-install / uninstall / where-is-me; dest 0700/0755 | **TP-LC-*** · **TP-SI-*** |
 | `test_cf_vault.sh` | Vault 0700/0600, HOME fail-closed, last-label, redaction, **`--vault-dir` specify** | **TP-CF-VAULT-*** · **TP-AV-*** |

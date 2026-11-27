@@ -14,7 +14,8 @@
 # - requirement-project-folder.md
 # - requirement-shell-cli-interface.md
 # - requirement-shell-cli-zero-arguments.md  (Type N: TTY empty argv = menu; off-TTY = help)
-# - requirement-shell-cli-default-interaction.md (TTY menu; DNS Features + sudoers family submenus)
+# - requirement-shell-cli-default-interaction.md (TTY menu; DNS Features + sudoers + self-management + language)
+# - requirement-shell-cli-language.md
 # - requirement-shell-local-self-management.md
 # - requirement-shell-cli-storage.md
 # - requirement-shell-idempotency.md
@@ -39,7 +40,7 @@
 # or /usr/local/bin (root/--global, mode 0755). Script $0 copies itself (no download).
 #
 # APP NAME: hard-assign APP_NAME="dns-cli"
-# VERSION: hard-assign VERSION="1.38.0"
+# VERSION: hard-assign VERSION="1.39.0"
 #
 # =============================================================================
 
@@ -59,8 +60,8 @@ APP_NAME="dns-cli"
 : "${SHORT_DESC:=${SHORT_DESCRIPTION}}"
 : "${DESCRIPTION:=POSIX /bin/sh local CLI: self-install, multi-account vault, ip, add/update/remove/status/records DNS A records, generate-sudoer-request, submit-sudoer-request, test-json-format, fence-test, submit/approve/reject/interactive DNS inbound, menu, version, about, help.}"
 # Product version SSOT (semver). Extractors use: grep '^VERSION="'
-VERSION="1.38.0"
-: "${VERSION:=1.38.0}"
+VERSION="1.39.0"
+: "${VERSION:=1.39.0}"
 # Repository identity SSOT (git host owner/repo for project-repository alignment).
 # Install remains local-only: SCRIPT_URL stays empty (no online curl|sh channel).
 : "${REPO_USER:=cloudgen}"
@@ -1050,6 +1051,53 @@ util_backup() {
 # Last updated: 2026-09-30
 # SSOT: requirement-shell-cli-storage.md
 # =============================================================================
+# =============================================================================
+# util_uname() - Host identity line for this run
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# The only product read of a uname result. Flags -s, -a, -m, -o, -r, or
+# none. DNS_CLI_UNAME_S and DNS_CLI_UNAME_A inject the -s and -a lines for
+# this run. -m, -o, -r, and a bare call always run the real uname. The
+# injected line is data: this function does not eval it, pass it to sh -c,
+# or splice it into a command string. An injected -s or -a does not require
+# the uname binary.
+#
+# ALIGNMENT: requirement-shell-script-coding.md
+# Last updated: 2026-11-27
+# =============================================================================
+util_uname() {
+    _uu_flag="${1:-}"
+    case "${_uu_flag}" in
+        -s)
+            if [ -n "${DNS_CLI_UNAME_S+x}" ]; then
+                printf '%s\n' "${DNS_CLI_UNAME_S}"
+                unset _uu_flag
+                return 0
+            fi
+            ;;
+        -a)
+            if [ -n "${DNS_CLI_UNAME_A+x}" ]; then
+                printf '%s\n' "${DNS_CLI_UNAME_A}"
+                unset _uu_flag
+                return 0
+            fi
+            ;;
+    esac
+    if ! command -v uname >/dev/null 2>&1; then
+        unset _uu_flag
+        return 127
+    fi
+    if [ -n "${_uu_flag}" ]; then
+        uname "${_uu_flag}" 2>/dev/null
+    else
+        uname 2>/dev/null
+    fi
+    _uu_ec=$?
+    unset _uu_flag
+    return ${_uu_ec}
+}
+
 util_cache_host_kind() {
     case "${DNS_CLI_CACHE_HOST:-}" in
         linux|gitbash|mac)
@@ -1061,7 +1109,7 @@ util_cache_host_kind() {
         printf '%s' "gitbash"
         return 0
     fi
-    case "$(uname -s 2>/dev/null)" in
+    case "$(util_uname -s)" in
         MINGW*|MSYS*) printf '%s' "gitbash" ;;
         Darwin) printf '%s' "mac" ;;
         *) printf '%s' "linux" ;;
@@ -6258,7 +6306,7 @@ app_about() {
 
     [ "${QUIET}" -eq 1 ] && return 0
 
-    out_info "=== ${APP_NAME} ${VERSION} - About / Diagnostics ==="
+    out_info "=== ${APP_NAME} ${VERSION} - $(app_menu_text about_title) ==="
     out_empty_line
     if [ "${_installed}" = "true" ]; then
         out_success "${APP_NAME} is properly installed."
@@ -7416,6 +7464,1815 @@ cf_req_interactive() {
 }
 
 # =============================================================================
+# app_lang_load() - One menu language for this process
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# Persistency file language, one line, wins unless DNS_CLI_LANG is set.
+# DNS_CLI_LANG wins for this run and does not write the file. A missing,
+# empty, or unrecognized first line stays en and does not rewrite the file.
+# Call once from app_main after util_ensure_persistent_storage. Do not call
+# again after a menu pick.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-language.md
+# - requirement-shell-cli-storage.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_lang_load() {
+    APP_LANG=en
+    _ll_path="${PERSISTENT_STORAGE_DIR:-}/language"
+    if [ -n "${PERSISTENT_STORAGE_DIR:-}" ] && [ -f "${_ll_path}" ]; then
+        _ll_line=$(head -n 1 "${_ll_path}" 2>/dev/null || true)
+        _ll_line=$(printf '%s' "${_ll_line}" | tr -d '\r')
+        case "${_ll_line}" in
+            en|zh-Hans|zh-Hant|es|ar|fr|pt|ru|de|ja|ko|nl|el|hi|bn|it|tr|vi|pl|uk|id|th|sv|fa|he|ro|cs|hu) APP_LANG="${_ll_line}" ;;
+        esac
+    fi
+    case "${DNS_CLI_LANG-}" in
+        en|zh-Hans|zh-Hant|es|ar|fr|pt|ru|de|ja|ko|nl|el|hi|bn|it|tr|vi|pl|uk|id|th|sv|fa|he|ro|cs|hu) APP_LANG="${DNS_CLI_LANG}" ;;
+    esac
+    export APP_LANG
+    unset _ll_path _ll_line
+}
+
+# =============================================================================
+# app_lang_save() - Write the menu language line (mode 0600)
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# One line under the persistency folder. chmod 0600, then set APP_LANG.
+# Refuse a code this product does not list. Do not resolve persistency here.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-language.md
+# - requirement-shell-cli-storage.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_lang_save() {
+    _ls_code=${1-}
+    case "${_ls_code}" in
+        en|zh-Hans|zh-Hant|es|ar|fr|pt|ru|de|ja|ko|nl|el|hi|bn|it|tr|vi|pl|uk|id|th|sv|fa|he|ro|cs|hu) ;;
+        *)
+            unset _ls_code
+            return 1
+            ;;
+    esac
+    if [ -z "${PERSISTENT_STORAGE_DIR:-}" ]; then
+        unset _ls_code
+        return 1
+    fi
+    _ls_path="${PERSISTENT_STORAGE_DIR}/language"
+    if ! printf '%s\n' "${_ls_code}" > "${_ls_path}"; then
+        unset _ls_code _ls_path
+        return 1
+    fi
+    chmod 0600 "${_ls_path}" 2>/dev/null || true
+    APP_LANG="${_ls_code}"
+    export APP_LANG
+    unset _ls_code _ls_path
+    return 0
+}
+
+# =============================================================================
+# app_lang_from_pick() - Map a language-board pick to a code
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# Numbers 71-98 and the listed names. Empty when the pick is not a language row.
+# 70 is not a row. Finnish is not a code on this product.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-language.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_lang_from_pick() {
+    _lp=${1-}
+    case "${_lp}" in
+        "71"|"english"|"en"|"English")
+            printf '%s' "en"
+            ;;
+        "72"|"simplified-chinese"|"zh-hans"|"zh-Hans"|"简体中文")
+            printf '%s' "zh-Hans"
+            ;;
+        "73"|"traditional-chinese"|"zh-hant"|"zh-Hant"|"繁體中文")
+            printf '%s' "zh-Hant"
+            ;;
+        "74"|"spanish"|"es"|"Español"|"español")
+            printf '%s' "es"
+            ;;
+        "75"|"arabic"|"ar"|"العربية")
+            printf '%s' "ar"
+            ;;
+        "76"|"french"|"fr"|"Français"|"français")
+            printf '%s' "fr"
+            ;;
+        "77"|"portuguese"|"pt"|"Português"|"português"|"portugues")
+            printf '%s' "pt"
+            ;;
+        "78"|"russian"|"ru"|"Русский"|"русский")
+            printf '%s' "ru"
+            ;;
+        "79"|"german"|"de"|"Deutsch"|"deutsch")
+            printf '%s' "de"
+            ;;
+        "80"|"japanese"|"ja"|"日本語")
+            printf '%s' "ja"
+            ;;
+        "81"|"korean"|"ko"|"한국어")
+            printf '%s' "ko"
+            ;;
+        "82"|"dutch"|"nl"|"Nederlands"|"nederlands")
+            printf '%s' "nl"
+            ;;
+        "83"|"greek"|"el"|"Ελληνικά"|"ελληνικά")
+            printf '%s' "el"
+            ;;
+        "84"|"hindi"|"hi"|"हिन्दी")
+            printf '%s' "hi"
+            ;;
+        "85"|"bengali"|"bn"|"বাংলা")
+            printf '%s' "bn"
+            ;;
+        "86"|"italian"|"it"|"Italiano"|"italiano")
+            printf '%s' "it"
+            ;;
+        "87"|"turkish"|"tr"|"Türkçe"|"türkçe"|"turkce")
+            printf '%s' "tr"
+            ;;
+        "88"|"vietnamese"|"vi"|"Tiếng Việt")
+            printf '%s' "vi"
+            ;;
+        "89"|"polish"|"pl"|"Polski"|"polski")
+            printf '%s' "pl"
+            ;;
+        "90"|"ukrainian"|"uk"|"Українська"|"українська")
+            printf '%s' "uk"
+            ;;
+        "91"|"indonesian"|"id"|"Bahasa Indonesia")
+            printf '%s' "id"
+            ;;
+        "92"|"thai"|"th"|"ไทย")
+            printf '%s' "th"
+            ;;
+        "93"|"swedish"|"sv"|"Svenska"|"svenska")
+            printf '%s' "sv"
+            ;;
+        "94"|"persian"|"fa"|"فارسی")
+            printf '%s' "fa"
+            ;;
+        "95"|"hebrew"|"he"|"עברית")
+            printf '%s' "he"
+            ;;
+        "96"|"romanian"|"ro"|"Română"|"română"|"romana")
+            printf '%s' "ro"
+            ;;
+        "97"|"czech"|"cs"|"Čeština"|"čeština"|"cestina")
+            printf '%s' "cs"
+            ;;
+        "98"|"hungarian"|"hu"|"Magyar"|"magyar")
+            printf '%s' "hu"
+            ;;
+        *)
+            printf '%s' ""
+            ;;
+    esac
+    unset _lp
+}
+
+# =============================================================================
+# app_menu_text() - Menu copy for APP_LANG
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# Pure data. No input builtin. A missing key prints the key.
+# Keep this body free of the four letters r, e, a, d in a row.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-language.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_menu_text() {
+    _mt_key=${1-}
+    _mt_extra=${2-}
+    _mt_lang=${APP_LANG:-en}
+    case "${_mt_lang}" in
+        zh-Hans|zh-Hant|es|ar|fr|pt|ru|de|ja|ko|nl|el|hi|bn|it|tr|vi|pl|uk|id|th|sv|fa|he|ro|cs|hu) ;;
+        *) _mt_lang=en ;;
+    esac
+    _mt_out=""
+    case "${_mt_key}" in
+        cat_self)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='自我管理' ;;
+                zh-Hant) _mt_out='自我管理' ;;
+                es) _mt_out='autogestión' ;;
+                ar) _mt_out='إدارة-ذاتية' ;;
+                fr) _mt_out='autogestion' ;;
+                pt) _mt_out='autogestão' ;;
+                ru) _mt_out='самоуправление' ;;
+                de) _mt_out='Selbstverwaltung' ;;
+                ja) _mt_out='自己管理' ;;
+                ko) _mt_out='자기관리' ;;
+                nl) _mt_out='zelfbeheer' ;;
+                el) _mt_out='αυτοδιαχείριση' ;;
+                hi) _mt_out='स्व-प्रबंधन' ;;
+                bn) _mt_out='স্ব-ব্যবস্থাপনা' ;;
+                it) _mt_out='autogestione' ;;
+                tr) _mt_out='öz-yönetim' ;;
+                vi) _mt_out='tự quản lý' ;;
+                pl) _mt_out='samozarządzanie' ;;
+                uk) _mt_out='самокерування' ;;
+                id) _mt_out='pengelolaan-mandiri' ;;
+                th) _mt_out='จัดการเอง' ;;
+                sv) _mt_out='självförvaltning' ;;
+                fa) _mt_out='خودمدیریت' ;;
+                he) _mt_out='ניהול-עצמי' ;;
+                ro) _mt_out='autogestiune' ;;
+                cs) _mt_out='samospráva' ;;
+                hu) _mt_out='önkezelés' ;;
+                *) _mt_out='self-management' ;;
+            esac
+            ;;
+        cat_language)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='语言' ;;
+                zh-Hant) _mt_out='語言' ;;
+                es) _mt_out='idioma' ;;
+                ar) _mt_out='لغة' ;;
+                fr) _mt_out='langue' ;;
+                pt) _mt_out='idioma' ;;
+                ru) _mt_out='язык' ;;
+                de) _mt_out='Sprache' ;;
+                ja) _mt_out='言語' ;;
+                ko) _mt_out='언어' ;;
+                nl) _mt_out='taal' ;;
+                el) _mt_out='γλώσσα' ;;
+                hi) _mt_out='भाषा' ;;
+                bn) _mt_out='ভাষা' ;;
+                it) _mt_out='lingua' ;;
+                tr) _mt_out='dil' ;;
+                vi) _mt_out='ngôn ngữ' ;;
+                pl) _mt_out='język' ;;
+                uk) _mt_out='мова' ;;
+                id) _mt_out='bahasa' ;;
+                th) _mt_out='ภาษา' ;;
+                sv) _mt_out='språk' ;;
+                fa) _mt_out='زبان' ;;
+                he) _mt_out='שפה' ;;
+                ro) _mt_out='limbă' ;;
+                cs) _mt_out='jazyk' ;;
+                hu) _mt_out='nyelv' ;;
+                *) _mt_out='language' ;;
+            esac
+            ;;
+        front_language_long)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='这个菜单的显示语言' ;;
+                zh-Hant) _mt_out='這個選單的顯示語言' ;;
+                es) _mt_out='idioma de este menú' ;;
+                ar) _mt_out='لغة العرض لهذه القائمة' ;;
+                fr) _mt_out='langue d'\''affichage de ce menu' ;;
+                pt) _mt_out='idioma deste menu' ;;
+                ru) _mt_out='язык этого меню' ;;
+                de) _mt_out='Anzeigesprache für dieses Menü' ;;
+                ja) _mt_out='このメニューの表示言語' ;;
+                ko) _mt_out='이 메뉴의 표시 언어' ;;
+                nl) _mt_out='weergavetaal voor dit menu' ;;
+                el) _mt_out='γλώσσα εμφάνισης για αυτό το μενού' ;;
+                hi) _mt_out='इस मेनू की प्रदर्शन भाषा' ;;
+                bn) _mt_out='এই মেনুর প্রদর্শন ভাষা' ;;
+                it) _mt_out='lingua di questo menu' ;;
+                tr) _mt_out='bu menünün görüntü dili' ;;
+                vi) _mt_out='ngôn ngữ hiển thị của menu này' ;;
+                pl) _mt_out='język wyświetlania tego menu' ;;
+                uk) _mt_out='мова показу цього меню' ;;
+                id) _mt_out='bahasa tampilan menu ini' ;;
+                th) _mt_out='ภาษาที่แสดงของเมนูนี้' ;;
+                sv) _mt_out='visningsspråk för den här menyn' ;;
+                fa) _mt_out='زبان نمایش این منو' ;;
+                he) _mt_out='שפת התצוגה של תפריט זה' ;;
+                ro) _mt_out='limba de afișare pentru acest meniu' ;;
+                cs) _mt_out='jazyk zobrazení této nabídky' ;;
+                hu) _mt_out='e menü megjelenítési nyelve' ;;
+                *) _mt_out='display language for this menu' ;;
+            esac
+            ;;
+        back_word)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='返回' ;;
+                zh-Hant) _mt_out='返回' ;;
+                es) _mt_out='Volver' ;;
+                ar) _mt_out='رجوع' ;;
+                fr) _mt_out='Retour' ;;
+                pt) _mt_out='Voltar' ;;
+                ru) _mt_out='Назад' ;;
+                de) _mt_out='Zurück' ;;
+                ja) _mt_out='戻る' ;;
+                ko) _mt_out='뒤로' ;;
+                nl) _mt_out='Terug' ;;
+                el) _mt_out='Πίσω' ;;
+                hi) _mt_out='वापस' ;;
+                bn) _mt_out='ফিরে' ;;
+                it) _mt_out='Indietro' ;;
+                tr) _mt_out='Geri' ;;
+                vi) _mt_out='Quay lại' ;;
+                pl) _mt_out='Wstecz' ;;
+                uk) _mt_out='Назад' ;;
+                id) _mt_out='Kembali' ;;
+                th) _mt_out='กลับ' ;;
+                sv) _mt_out='Tillbaka' ;;
+                fa) _mt_out='بازگشت' ;;
+                he) _mt_out='חזרה' ;;
+                ro) _mt_out='Înapoi' ;;
+                cs) _mt_out='Zpět' ;;
+                hu) _mt_out='Vissza' ;;
+                *) _mt_out='Back' ;;
+            esac
+            ;;
+        exit_word)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='退出' ;;
+                zh-Hant) _mt_out='離開' ;;
+                es) _mt_out='Salir' ;;
+                ar) _mt_out='خروج' ;;
+                fr) _mt_out='Quitter' ;;
+                pt) _mt_out='Sair' ;;
+                ru) _mt_out='Выход' ;;
+                de) _mt_out='Beenden' ;;
+                ja) _mt_out='終了' ;;
+                ko) _mt_out='종료' ;;
+                nl) _mt_out='Afsluiten' ;;
+                el) _mt_out='Έξοδος' ;;
+                hi) _mt_out='बाहर' ;;
+                bn) _mt_out='প্রস্থান' ;;
+                it) _mt_out='Esci' ;;
+                tr) _mt_out='Çıkış' ;;
+                vi) _mt_out='Thoát' ;;
+                pl) _mt_out='Wyjście' ;;
+                uk) _mt_out='Вихід' ;;
+                id) _mt_out='Keluar' ;;
+                th) _mt_out='ออก' ;;
+                sv) _mt_out='Avsluta' ;;
+                fa) _mt_out='خروج' ;;
+                he) _mt_out='יציאה' ;;
+                ro) _mt_out='Ieșire' ;;
+                cs) _mt_out='Konec' ;;
+                hu) _mt_out='Kilépés' ;;
+                *) _mt_out='Exit' ;;
+            esac
+            ;;
+        line_prompt)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='选择: ' ;;
+                zh-Hant) _mt_out='選擇: ' ;;
+                es) _mt_out='Elección: ' ;;
+                ar) _mt_out='اختيار: ' ;;
+                fr) _mt_out='Choix : ' ;;
+                pt) _mt_out='Escolha: ' ;;
+                ru) _mt_out='Выбор: ' ;;
+                de) _mt_out='Auswahl: ' ;;
+                ja) _mt_out='選択: ' ;;
+                ko) _mt_out='선택: ' ;;
+                nl) _mt_out='Keuze: ' ;;
+                el) _mt_out='Επιλογή: ' ;;
+                hi) _mt_out='चयन: ' ;;
+                bn) _mt_out='পছন্দ: ' ;;
+                it) _mt_out='Scelta: ' ;;
+                tr) _mt_out='Seçim: ' ;;
+                vi) _mt_out='Lựa chọn: ' ;;
+                pl) _mt_out='Wybór: ' ;;
+                uk) _mt_out='Вибір: ' ;;
+                id) _mt_out='Pilihan: ' ;;
+                th) _mt_out='ตัวเลือก: ' ;;
+                sv) _mt_out='Val: ' ;;
+                fa) _mt_out='انتخاب: ' ;;
+                he) _mt_out='בחירה: ' ;;
+                ro) _mt_out='Alegere: ' ;;
+                cs) _mt_out='Volba: ' ;;
+                hu) _mt_out='Választás: ' ;;
+                *) _mt_out='Choice: ' ;;
+            esac
+            ;;
+        use_tpl)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out="这个菜单改用${_mt_extra}" ;;
+                zh-Hant) _mt_out="這個選單改用${_mt_extra}" ;;
+                es) _mt_out="usar ${_mt_extra} en este menú" ;;
+                ar) _mt_out="استخدام ${_mt_extra} لهذه القائمة" ;;
+                fr) _mt_out="utiliser ${_mt_extra} pour ce menu" ;;
+                pt) _mt_out="usar ${_mt_extra} neste menu" ;;
+                ru) _mt_out="использовать ${_mt_extra} для этого меню" ;;
+                de) _mt_out="${_mt_extra} für dieses Menü verwenden" ;;
+                ja) _mt_out="このメニューを${_mt_extra}にする" ;;
+                ko) _mt_out="이 메뉴를 ${_mt_extra}로" ;;
+                nl) _mt_out="${_mt_extra} voor dit menu gebruiken" ;;
+                el) _mt_out="χρήση ${_mt_extra} για αυτό το μενού" ;;
+                hi) _mt_out="इस मेनू के लिए ${_mt_extra}" ;;
+                bn) _mt_out="এই মেনুতে ${_mt_extra}" ;;
+                it) _mt_out="usa ${_mt_extra} per questo menu" ;;
+                tr) _mt_out="bu menü için ${_mt_extra} kullan" ;;
+                vi) _mt_out="dùng ${_mt_extra} cho menu này" ;;
+                pl) _mt_out="użyj ${_mt_extra} w tym menu" ;;
+                uk) _mt_out="використовувати ${_mt_extra} для цього меню" ;;
+                id) _mt_out="pakai ${_mt_extra} untuk menu ini" ;;
+                th) _mt_out="ใช้ ${_mt_extra} สำหรับเมนูนี้" ;;
+                sv) _mt_out="använd ${_mt_extra} för den här menyn" ;;
+                fa) _mt_out="استفاده از ${_mt_extra} برای این منو" ;;
+                he) _mt_out="השתמש ב-${_mt_extra} לתפריט זה" ;;
+                ro) _mt_out="folosește ${_mt_extra} pentru acest meniu" ;;
+                cs) _mt_out="použij ${_mt_extra} pro tuto nabídku" ;;
+                hu) _mt_out="${_mt_extra} használata ehhez a menühöz" ;;
+                *) _mt_out="use ${_mt_extra} for this menu" ;;
+            esac
+            ;;
+        lang_saved)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='已保存这个菜单的语言。' ;;
+                zh-Hant) _mt_out='已儲存這個選單的語言。' ;;
+                es) _mt_out='Idioma guardado para este menú.' ;;
+                ar) _mt_out='حُفظت لغة هذه القائمة.' ;;
+                fr) _mt_out='Langue enregistrée pour ce menu.' ;;
+                pt) _mt_out='Idioma gravado para este menu.' ;;
+                ru) _mt_out='Язык этого меню сохранён.' ;;
+                de) _mt_out='Sprache für dieses Menü gespeichert.' ;;
+                ja) _mt_out='このメニューの言語を保存しました。' ;;
+                ko) _mt_out='이 메뉴의 언어를 저장했습니다.' ;;
+                nl) _mt_out='Taal voor dit menu opgeslagen.' ;;
+                el) _mt_out='Η γλώσσα αυτού του μενού αποθηκεύτηκε.' ;;
+                hi) _mt_out='इस मेनू की भाषा सहेजी गई।' ;;
+                bn) _mt_out='এই মেনুর ভাষা সংরক্ষিত হয়েছে।' ;;
+                it) _mt_out='Lingua salvata per questo menu.' ;;
+                tr) _mt_out='Bu menünün dili kaydedildi.' ;;
+                vi) _mt_out='Đã lưu ngôn ngữ cho menu này.' ;;
+                pl) _mt_out='Zapisano język tego menu.' ;;
+                uk) _mt_out='Мову цього меню збережено.' ;;
+                id) _mt_out='Bahasa menu ini tersimpan.' ;;
+                th) _mt_out='บันทึกภาษาของเมนูนี้แล้ว' ;;
+                sv) _mt_out='Språk sparat för den här menyn.' ;;
+                fa) _mt_out='زبان این منو ذخیره شد.' ;;
+                he) _mt_out='שפת התפריט הזה נשמרה.' ;;
+                ro) _mt_out='Limba pentru acest meniu a fost salvată.' ;;
+                cs) _mt_out='Jazyk této nabídky je uložen.' ;;
+                hu) _mt_out='A menü nyelve elmentve.' ;;
+                *) _mt_out='Language saved for this menu.' ;;
+            esac
+            ;;
+        lang_save_fail)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='未能保存语言文件。' ;;
+                zh-Hant) _mt_out='未能儲存語言檔。' ;;
+                es) _mt_out='No se pudo guardar el archivo de idioma.' ;;
+                ar) _mt_out='تعذر حفظ ملف اللغة.' ;;
+                fr) _mt_out='Impossible d'\''enregistrer le fichier de langue.' ;;
+                pt) _mt_out='Não foi possível gravar o arquivo de idioma.' ;;
+                ru) _mt_out='Не удалось сохранить файл языка.' ;;
+                de) _mt_out='Die Sprachdatei konnte nicht gespeichert werden.' ;;
+                ja) _mt_out='言語ファイルを保存できませんでした。' ;;
+                ko) _mt_out='언어 파일을 저장하지 못했습니다.' ;;
+                nl) _mt_out='Het taalbestand kon niet worden opgeslagen.' ;;
+                el) _mt_out='Δεν ήταν δυνατή η αποθήκευση του αρχείου γλώσσας.' ;;
+                hi) _mt_out='भाषा फ़ाइल सहेजी नहीं जा सकी।' ;;
+                bn) _mt_out='ভাষার ফাইল সংরক্ষণ করা যায়নি।' ;;
+                it) _mt_out='Impossibile salvare il file della lingua.' ;;
+                tr) _mt_out='Dil dosyası kaydedilemedi.' ;;
+                vi) _mt_out='Không lưu được tệp ngôn ngữ.' ;;
+                pl) _mt_out='Nie udało się zapisać pliku języka.' ;;
+                uk) _mt_out='Не вдалося зберегти файл мови.' ;;
+                id) _mt_out='Berkas bahasa tidak tersimpan.' ;;
+                th) _mt_out='บันทึกไฟล์ภาษาไม่ได้' ;;
+                sv) _mt_out='Kunde inte spara språkfilen.' ;;
+                fa) _mt_out='فایل زبان ذخیره نشد.' ;;
+                he) _mt_out='לא ניתן היה לשמור את קובץ השפה.' ;;
+                ro) _mt_out='Fișierul de limbă nu a putut fi salvat.' ;;
+                cs) _mt_out='Soubor jazyka se nepodařilo uložit.' ;;
+                hu) _mt_out='A nyelvi fájl mentése nem sikerült.' ;;
+                *) _mt_out='Could not save the language file.' ;;
+            esac
+            ;;
+        help_usage)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='用法:' ;;
+                zh-Hant) _mt_out='用法:' ;;
+                es) _mt_out='Uso:' ;;
+                ar) _mt_out='الاستخدام:' ;;
+                fr) _mt_out='Utilisation :' ;;
+                pt) _mt_out='Uso:' ;;
+                ru) _mt_out='Использование:' ;;
+                de) _mt_out='Verwendung:' ;;
+                ja) _mt_out='使い方:' ;;
+                ko) _mt_out='사용법:' ;;
+                nl) _mt_out='Gebruik:' ;;
+                el) _mt_out='Χρήση:' ;;
+                hi) _mt_out='उपयोग:' ;;
+                bn) _mt_out='ব্যবহার:' ;;
+                it) _mt_out='Uso:' ;;
+                tr) _mt_out='Kullanım:' ;;
+                vi) _mt_out='Cách dùng:' ;;
+                pl) _mt_out='Użycie:' ;;
+                uk) _mt_out='Використання:' ;;
+                id) _mt_out='Penggunaan:' ;;
+                th) _mt_out='วิธีใช้:' ;;
+                sv) _mt_out='Användning:' ;;
+                fa) _mt_out='کاربرد:' ;;
+                he) _mt_out='שימוש:' ;;
+                ro) _mt_out='Utilizare:' ;;
+                cs) _mt_out='Použití:' ;;
+                hu) _mt_out='Használat:' ;;
+                *) _mt_out='Usage:' ;;
+            esac
+            ;;
+        about_title)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='关于 / 诊断' ;;
+                zh-Hant) _mt_out='關於 / 診斷' ;;
+                es) _mt_out='Acerca de / Diagnóstico' ;;
+                ar) _mt_out='حول / التشخيص' ;;
+                fr) _mt_out='À propos / Diagnostic' ;;
+                pt) _mt_out='Sobre / Diagnóstico' ;;
+                ru) _mt_out='О программе / Диагностика' ;;
+                de) _mt_out='Über / Diagnose' ;;
+                ja) _mt_out='情報 / 診断' ;;
+                ko) _mt_out='정보 / 진단' ;;
+                nl) _mt_out='Over / Diagnostiek' ;;
+                el) _mt_out='Σχετικά / Διάγνωση' ;;
+                hi) _mt_out='परिचय / निदान' ;;
+                bn) _mt_out='সম্পর্কে / নিদান' ;;
+                it) _mt_out='Informazioni / Diagnostica' ;;
+                tr) _mt_out='Hakkında / Tanı' ;;
+                vi) _mt_out='Giới thiệu / Chẩn đoán' ;;
+                pl) _mt_out='O programie / Diagnostyka' ;;
+                uk) _mt_out='Про програму / Діагностика' ;;
+                id) _mt_out='Tentang / Diagnostik' ;;
+                th) _mt_out='เกี่ยวกับ / การวินิจฉัย' ;;
+                sv) _mt_out='Om / Diagnostik' ;;
+                fa) _mt_out='درباره / تشخیص' ;;
+                he) _mt_out='אודות / אבחון' ;;
+                ro) _mt_out='Despre / Diagnostic' ;;
+                cs) _mt_out='O programu / Diagnostika' ;;
+                hu) _mt_out='Névjegy / Diagnosztika' ;;
+                *) _mt_out='About / Diagnostics' ;;
+            esac
+            ;;
+        cat_dns)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='DNS 功能' ;;
+                zh-Hant) _mt_out='DNS 功能' ;;
+                es) _mt_out='Funciones DNS' ;;
+                ar) _mt_out='ميزات DNS' ;;
+                fr) _mt_out='Fonctions DNS' ;;
+                pt) _mt_out='Funções DNS' ;;
+                ru) _mt_out='Функции DNS' ;;
+                de) _mt_out='DNS-Funktionen' ;;
+                ja) _mt_out='DNS 機能' ;;
+                ko) _mt_out='DNS 기능' ;;
+                nl) _mt_out='DNS-functies' ;;
+                el) _mt_out='Λειτουργίες DNS' ;;
+                hi) _mt_out='DNS सुविधाएँ' ;;
+                bn) _mt_out='DNS ফিচার' ;;
+                it) _mt_out='Funzioni DNS' ;;
+                tr) _mt_out='DNS işlevleri' ;;
+                vi) _mt_out='Chức năng DNS' ;;
+                pl) _mt_out='Funkcje DNS' ;;
+                uk) _mt_out='Функції DNS' ;;
+                id) _mt_out='Fitur DNS' ;;
+                th) _mt_out='ฟีเจอร์ DNS' ;;
+                sv) _mt_out='DNS-funktioner' ;;
+                fa) _mt_out='قابلیت‌های DNS' ;;
+                he) _mt_out='תכונות DNS' ;;
+                ro) _mt_out='Funcții DNS' ;;
+                cs) _mt_out='Funkce DNS' ;;
+                hu) _mt_out='DNS-funkciók' ;;
+                *) _mt_out='DNS Features' ;;
+            esac
+            ;;
+        front_dns_long)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='日常 DNS 工作' ;;
+                zh-Hant) _mt_out='日常 DNS 工作' ;;
+                es) _mt_out='trabajo DNS diario' ;;
+                ar) _mt_out='عمل DNS اليومي' ;;
+                fr) _mt_out='travail DNS du jour' ;;
+                pt) _mt_out='trabalho DNS diário' ;;
+                ru) _mt_out='ежедневная работа DNS' ;;
+                de) _mt_out='tägliche DNS-Arbeit' ;;
+                ja) _mt_out='日々の DNS 作業' ;;
+                ko) _mt_out='매일의 DNS 작업' ;;
+                nl) _mt_out='dagelijks DNS-werk' ;;
+                el) _mt_out='καθημερινή εργασία DNS' ;;
+                hi) _mt_out='दैनिक DNS काम' ;;
+                bn) _mt_out='দৈনিক DNS কাজ' ;;
+                it) _mt_out='lavoro DNS quotidiano' ;;
+                tr) _mt_out='günlük DNS işi' ;;
+                vi) _mt_out='việc DNS hằng ngày' ;;
+                pl) _mt_out='codzienna praca DNS' ;;
+                uk) _mt_out='щоденна робота DNS' ;;
+                id) _mt_out='kerja DNS harian' ;;
+                th) _mt_out='งาน DNS ประจำวัน' ;;
+                sv) _mt_out='dagligt DNS-arbete' ;;
+                fa) _mt_out='کار روزانه DNS' ;;
+                he) _mt_out='עבודת DNS יומית' ;;
+                ro) _mt_out='lucru DNS zilnic' ;;
+                cs) _mt_out='denní práce DNS' ;;
+                hu) _mt_out='napi DNS-munka' ;;
+                *) _mt_out='Daily DNS work' ;;
+            esac
+            ;;
+        dns_board)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='DNS 功能（日常 DNS 工作）' ;;
+                zh-Hant) _mt_out='DNS 功能（日常 DNS 工作）' ;;
+                es) _mt_out='Funciones DNS (trabajo DNS diario)' ;;
+                ar) _mt_out='ميزات DNS (عمل DNS اليومي)' ;;
+                fr) _mt_out='Fonctions DNS (travail DNS du jour)' ;;
+                pt) _mt_out='Funções DNS (trabalho DNS diário)' ;;
+                ru) _mt_out='Функции DNS (ежедневная работа DNS)' ;;
+                de) _mt_out='DNS-Funktionen (tägliche DNS-Arbeit)' ;;
+                ja) _mt_out='DNS 機能（日々の DNS 作業）' ;;
+                ko) _mt_out='DNS 기능 (매일의 DNS 작업)' ;;
+                nl) _mt_out='DNS-functies (dagelijks DNS-werk)' ;;
+                el) _mt_out='Λειτουργίες DNS (καθημερινή εργασία DNS)' ;;
+                hi) _mt_out='DNS सुविधाएँ (दैनिक DNS काम)' ;;
+                bn) _mt_out='DNS ফিচার (দৈনিক DNS কাজ)' ;;
+                it) _mt_out='Funzioni DNS (lavoro DNS quotidiano)' ;;
+                tr) _mt_out='DNS işlevleri (günlük DNS işi)' ;;
+                vi) _mt_out='Chức năng DNS (việc DNS hằng ngày)' ;;
+                pl) _mt_out='Funkcje DNS (codzienna praca DNS)' ;;
+                uk) _mt_out='Функції DNS (щоденна робота DNS)' ;;
+                id) _mt_out='Fitur DNS (kerja DNS harian)' ;;
+                th) _mt_out='ฟีเจอร์ DNS (งาน DNS ประจำวัน)' ;;
+                sv) _mt_out='DNS-funktioner (dagligt DNS-arbete)' ;;
+                fa) _mt_out='قابلیت‌های DNS (کار روزانه DNS)' ;;
+                he) _mt_out='תכונות DNS (עבודת DNS יומית)' ;;
+                ro) _mt_out='Funcții DNS (lucru DNS zilnic)' ;;
+                cs) _mt_out='Funkce DNS (denní práce DNS)' ;;
+                hu) _mt_out='DNS-funkciók (napi DNS-munka)' ;;
+                *) _mt_out='DNS Features (daily DNS work)' ;;
+            esac
+            ;;
+        front_sudoers_long)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='授权与草稿' ;;
+                zh-Hant) _mt_out='授權與草稿' ;;
+                es) _mt_out='concesión y borradores' ;;
+                ar) _mt_out='منح ومسودات' ;;
+                fr) _mt_out='octroi et brouillons' ;;
+                pt) _mt_out='concessão e rascunhos' ;;
+                ru) _mt_out='выдача и черновики' ;;
+                de) _mt_out='Freigabe und Entwürfe' ;;
+                ja) _mt_out='付与と下書き' ;;
+                ko) _mt_out='부여와 초안' ;;
+                nl) _mt_out='toekenning en concepten' ;;
+                el) _mt_out='χορήγηση και πρόχειρα' ;;
+                hi) _mt_out='अनुदान और मसौदे' ;;
+                bn) _mt_out='অনুমোদন ও খসড়া' ;;
+                it) _mt_out='concessione e bozze' ;;
+                tr) _mt_out='yetki ve taslaklar' ;;
+                vi) _mt_out='cấp quyền và bản nháp' ;;
+                pl) _mt_out='nadanie i szkice' ;;
+                uk) _mt_out='надання та чернетки' ;;
+                id) _mt_out='pemberian dan draf' ;;
+                th) _mt_out='การให้สิทธิ์และฉบับร่าง' ;;
+                sv) _mt_out='tilldelning och utkast' ;;
+                fa) _mt_out='اعطا و پیش‌نویس‌ها' ;;
+                he) _mt_out='הענקה וטיוטות' ;;
+                ro) _mt_out='acordare și ciorne' ;;
+                cs) _mt_out='udělení a koncepty' ;;
+                hu) _mt_out='engedély és piszkozatok' ;;
+                *) _mt_out='Grant and drafts' ;;
+            esac
+            ;;
+        sudoers_board)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='sudoers（授权与草稿）' ;;
+                zh-Hant) _mt_out='sudoers（授權與草稿）' ;;
+                es) _mt_out='sudoers (concesión y borradores)' ;;
+                ar) _mt_out='sudoers (منح ومسودات)' ;;
+                fr) _mt_out='sudoers (octroi et brouillons)' ;;
+                pt) _mt_out='sudoers (concessão e rascunhos)' ;;
+                ru) _mt_out='sudoers (выдача и черновики)' ;;
+                de) _mt_out='sudoers (Freigabe und Entwürfe)' ;;
+                ja) _mt_out='sudoers（付与と下書き）' ;;
+                ko) _mt_out='sudoers (부여와 초안)' ;;
+                nl) _mt_out='sudoers (toekenning en concepten)' ;;
+                el) _mt_out='sudoers (χορήγηση και πρόχειρα)' ;;
+                hi) _mt_out='sudoers (अनुदान और मसौदे)' ;;
+                bn) _mt_out='sudoers (অনুমোদন ও খসড়া)' ;;
+                it) _mt_out='sudoers (concessione e bozze)' ;;
+                tr) _mt_out='sudoers (yetki ve taslaklar)' ;;
+                vi) _mt_out='sudoers (cấp quyền và bản nháp)' ;;
+                pl) _mt_out='sudoers (nadanie i szkice)' ;;
+                uk) _mt_out='sudoers (надання та чернетки)' ;;
+                id) _mt_out='sudoers (pemberian dan draf)' ;;
+                th) _mt_out='sudoers (การให้สิทธิ์และฉบับร่าง)' ;;
+                sv) _mt_out='sudoers (tilldelning och utkast)' ;;
+                fa) _mt_out='sudoers (اعطا و پیش‌نویس‌ها)' ;;
+                he) _mt_out='sudoers (הענקה וטיוטות)' ;;
+                ro) _mt_out='sudoers (acordare și ciorne)' ;;
+                cs) _mt_out='sudoers (udělení a koncepty)' ;;
+                hu) _mt_out='sudoers (engedély és piszkozatok)' ;;
+                *) _mt_out='sudoers (grant and drafts)' ;;
+            esac
+            ;;
+        front_self_long)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='自行安装、卸载、我在何处' ;;
+                zh-Hant) _mt_out='自行安裝、解除安裝、我在何處' ;;
+                es) _mt_out='autoinstalación, desinstalación, dónde estoy' ;;
+                ar) _mt_out='تثبيت ذاتي وإزالة ومكاني' ;;
+                fr) _mt_out='auto-installation, retrait, où suis-je' ;;
+                pt) _mt_out='autoinstalação, remoção, onde estou' ;;
+                ru) _mt_out='самоустановка, удаление, где я' ;;
+                de) _mt_out='Selbstinstallation, Entfernung, wo bin ich' ;;
+                ja) _mt_out='自己配置、削除、自分の場所' ;;
+                ko) _mt_out='자체 설치, 제거, 내 위치' ;;
+                nl) _mt_out='zelfplaatsing, verwijderen, waar ben ik' ;;
+                el) _mt_out='αυτοεγκατάσταση, αφαίρεση, πού βρίσκομαι' ;;
+                hi) _mt_out='स्वयं-स्थापना, हटाना, मैं कहाँ हूँ' ;;
+                bn) _mt_out='স্ব-ইনস্টল, অপসারণ, আমি কোথায়' ;;
+                it) _mt_out='autoinstallazione, rimozione, dove sono' ;;
+                tr) _mt_out='kendini kurma, kaldırma, neredeyim' ;;
+                vi) _mt_out='tự cài, gỡ, tôi đang ở đâu' ;;
+                pl) _mt_out='samoinstalacja, usunięcie, gdzie jestem' ;;
+                uk) _mt_out='самоустановлення, видалення, де я' ;;
+                id) _mt_out='pasang sendiri, hapus, di mana saya' ;;
+                th) _mt_out='ติดตั้งเอง ถอนการติดตั้ง ฉันอยู่ที่ไหน' ;;
+                sv) _mt_out='självinstallation, borttagning, var är jag' ;;
+                fa) _mt_out='نصب خود، حذف، من کجا هستم' ;;
+                he) _mt_out='התקנה עצמית, הסרה, איפה אני' ;;
+                ro) _mt_out='autoinstalare, eliminare, unde sunt' ;;
+                cs) _mt_out='samoinstalace, odebrání, kde jsem' ;;
+                hu) _mt_out='öntelepítés, eltávolítás, hol vagyok' ;;
+                *) _mt_out='Self-install, uninstall, where-is-me' ;;
+            esac
+            ;;
+        self_board)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='自我管理（放置、移除、定位）' ;;
+                zh-Hant) _mt_out='自我管理（放置、移除、定位）' ;;
+                es) _mt_out='autogestión (colocar, quitar, localizar)' ;;
+                ar) _mt_out='إدارة-ذاتية (وضع، إزالة، تحديد المكان)' ;;
+                fr) _mt_out='autogestion (placer, retirer, localiser)' ;;
+                pt) _mt_out='autogestão (colocar, remover, localizar)' ;;
+                ru) _mt_out='самоуправление (разместить, убрать, найти)' ;;
+                de) _mt_out='Selbstverwaltung (platzieren, entfernen, orten)' ;;
+                ja) _mt_out='自己管理（配置、削除、場所）' ;;
+                ko) _mt_out='자기관리 (배치, 제거, 위치)' ;;
+                nl) _mt_out='zelfbeheer (plaatsen, verwijderen, vinden)' ;;
+                el) _mt_out='αυτοδιαχείριση (τοποθέτηση, αφαίρεση, εντοπισμός)' ;;
+                hi) _mt_out='स्व-प्रबंधन (रखें, हटाएँ, स्थान)' ;;
+                bn) _mt_out='স্ব-ব্যবস্থাপনা (রাখা, সরানো, স্থান)' ;;
+                it) _mt_out='autogestione (posiziona, rimuovi, trova)' ;;
+                tr) _mt_out='öz-yönetim (yerleştir, kaldır, bul)' ;;
+                vi) _mt_out='tự quản lý (đặt, gỡ, định vị)' ;;
+                pl) _mt_out='samozarządzanie (umieść, usuń, znajdź)' ;;
+                uk) _mt_out='самокерування (розмістити, прибрати, знайти)' ;;
+                id) _mt_out='pengelolaan-mandiri (tempatkan, hapus, temukan)' ;;
+                th) _mt_out='จัดการเอง (วาง เอาออก หาตำแหน่ง)' ;;
+                sv) _mt_out='självförvaltning (placera, ta bort, hitta)' ;;
+                fa) _mt_out='خودمدیریت (گذاشتن، برداشتن، یافتن)' ;;
+                he) _mt_out='ניהול-עצמי (מקם, הסר, אתר)' ;;
+                ro) _mt_out='autogestiune (plasează, elimină, găsește)' ;;
+                cs) _mt_out='samospráva (umísti, odeber, najdi)' ;;
+                hu) _mt_out='önkezelés (elhelyez, eltávolít, megkeres)' ;;
+                *) _mt_out='self-management (place, remove, locate)' ;;
+            esac
+            ;;
+        dns11)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='保存或查看 Cloudflare 保险库' ;;
+                zh-Hant) _mt_out='儲存或查看 Cloudflare 保險庫' ;;
+                es) _mt_out='Guardar o revisar la bóveda de Cloudflare' ;;
+                ar) _mt_out='حفظ أو فحص خزنة Cloudflare' ;;
+                fr) _mt_out='Enregistrer ou inspecter le coffre Cloudflare' ;;
+                pt) _mt_out='Guardar ou inspecionar o cofre Cloudflare' ;;
+                ru) _mt_out='Сохранить или проверить хранилище Cloudflare' ;;
+                de) _mt_out='Cloudflare-Tresor speichern oder ansehen' ;;
+                ja) _mt_out='Cloudflare 保管庫を保存または表示' ;;
+                ko) _mt_out='Cloudflare 보관함 저장 또는 보기' ;;
+                nl) _mt_out='Cloudflare-kluis opslaan of bekijken' ;;
+                el) _mt_out='Αποθήκευση ή έλεγχος της θυρίδας Cloudflare' ;;
+                hi) _mt_out='Cloudflare तिजोरी सहेजें या देखें' ;;
+                bn) _mt_out='Cloudflare ভল্ট সংরক্ষণ বা দেখা' ;;
+                it) _mt_out='Salva o ispeziona la cassaforte Cloudflare' ;;
+                tr) _mt_out='Cloudflare kasasını kaydet veya incele' ;;
+                vi) _mt_out='Lưu hoặc xem kho Cloudflare' ;;
+                pl) _mt_out='Zapisz lub obejrzyj sejf Cloudflare' ;;
+                uk) _mt_out='Зберегти або переглянути сховище Cloudflare' ;;
+                id) _mt_out='Simpan atau lihat brankas Cloudflare' ;;
+                th) _mt_out='เก็บหรือดูตู้เซฟ Cloudflare' ;;
+                sv) _mt_out='Spara eller visa Cloudflare-valv' ;;
+                fa) _mt_out='ذخیره یا مشاهده گاوصندوق Cloudflare' ;;
+                he) _mt_out='שמור או בדוק את כספת Cloudflare' ;;
+                ro) _mt_out='Salvează sau inspectează seiful Cloudflare' ;;
+                cs) _mt_out='Ulož nebo prohlédni trezor Cloudflare' ;;
+                hu) _mt_out='Cloudflare-széf mentése vagy megtekintése' ;;
+                *) _mt_out='Store or inspect Cloudflare vault' ;;
+            esac
+            ;;
+        dns12)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='显示公网 IPv4（不用保险库）' ;;
+                zh-Hant) _mt_out='顯示公網 IPv4（不用保險庫）' ;;
+                es) _mt_out='Mostrar IPv4 pública (sin bóveda)' ;;
+                ar) _mt_out='عرض IPv4 العام (بدون خزنة)' ;;
+                fr) _mt_out='Afficher l'\''IPv4 publique (sans coffre)' ;;
+                pt) _mt_out='Mostrar IPv4 público (sem cofre)' ;;
+                ru) _mt_out='Показать публичный IPv4 (без хранилища)' ;;
+                de) _mt_out='Öffentliche IPv4 zeigen (ohne Tresor)' ;;
+                ja) _mt_out='公開 IPv4 を表示（保管庫なし）' ;;
+                ko) _mt_out='공인 IPv4 표시 (보관함 없음)' ;;
+                nl) _mt_out='Toon publiek IPv4 (geen kluis)' ;;
+                el) _mt_out='Εμφάνιση δημόσιας IPv4 (χωρίς θυρίδα)' ;;
+                hi) _mt_out='सार्वजनिक IPv4 दिखाएँ (तिजोरी नहीं)' ;;
+                bn) _mt_out='পাবলিক IPv4 দেখান (ভল্ট নয়)' ;;
+                it) _mt_out='Mostra IPv4 pubblico (senza cassaforte)' ;;
+                tr) _mt_out='Herkese açık IPv4 göster (kasa yok)' ;;
+                vi) _mt_out='Hiện IPv4 công cộng (không kho)' ;;
+                pl) _mt_out='Pokaż publiczne IPv4 (bez sejfu)' ;;
+                uk) _mt_out='Показати публічний IPv4 (без сховища)' ;;
+                id) _mt_out='Tampilkan IPv4 publik (tanpa brankas)' ;;
+                th) _mt_out='แสดง IPv4 สาธารณะ (ไม่ใช้ตู้เซฟ)' ;;
+                sv) _mt_out='Visa publik IPv4 (inget valv)' ;;
+                fa) _mt_out='نمایش IPv4 عمومی (بدون گاوصندوق)' ;;
+                he) _mt_out='הצג IPv4 ציבורי (בלי כספת)' ;;
+                ro) _mt_out='Arată IPv4 public (fără seif)' ;;
+                cs) _mt_out='Ukaž veřejnou IPv4 (bez trezoru)' ;;
+                hu) _mt_out='Nyilvános IPv4 mutatása (széf nélkül)' ;;
+                *) _mt_out='Show public IPv4 (no vault)' ;;
+            esac
+            ;;
+        dns13)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='确保一条 A 记录' ;;
+                zh-Hant) _mt_out='確保一條 A 記錄' ;;
+                es) _mt_out='Asegurar un registro A' ;;
+                ar) _mt_out='ضمان سجل A واحد' ;;
+                fr) _mt_out='Assurer un enregistrement A' ;;
+                pt) _mt_out='Garantir um registro A' ;;
+                ru) _mt_out='Обеспечить одну A-запись' ;;
+                de) _mt_out='Einen A-Eintrag sicherstellen' ;;
+                ja) _mt_out='A レコードを 1 件にする' ;;
+                ko) _mt_out='A 레코드 하나를 보장' ;;
+                nl) _mt_out='Eén A-record verzekeren' ;;
+                el) _mt_out='Εξασφάλιση μίας εγγραφής A' ;;
+                hi) _mt_out='एक A रिकॉर्ड सुनिश्चित करें' ;;
+                bn) _mt_out='একটি A রেকর্ড নিশ্চিত করুন' ;;
+                it) _mt_out='Assicura un record A' ;;
+                tr) _mt_out='Bir A kaydı sağla' ;;
+                vi) _mt_out='Bảo đảm một bản ghi A' ;;
+                pl) _mt_out='Zapewnij jeden rekord A' ;;
+                uk) _mt_out='Забезпечити один A-запис' ;;
+                id) _mt_out='Pastikan satu rekaman A' ;;
+                th) _mt_out='ทำให้มีเรคอร์ด A หนึ่งรายการ' ;;
+                sv) _mt_out='Säkerställ en A-post' ;;
+                fa) _mt_out='یک رکورد A را قطعی کن' ;;
+                he) _mt_out='וודא רשומת A אחת' ;;
+                ro) _mt_out='Asigură o înregistrare A' ;;
+                cs) _mt_out='Zajisti jeden záznam A' ;;
+                hu) _mt_out='Egy A-rekord biztosítása' ;;
+                *) _mt_out='Ensure one A record' ;;
+            esac
+            ;;
+        dns14)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='更新已有的 A 记录' ;;
+                zh-Hant) _mt_out='更新已有的 A 記錄' ;;
+                es) _mt_out='Actualizar el registro A existente' ;;
+                ar) _mt_out='تحديث سجل A الموجود' ;;
+                fr) _mt_out='Mettre à jour l'\''enregistrement A existant' ;;
+                pt) _mt_out='Atualizar o registro A existente' ;;
+                ru) _mt_out='Обновить существующую A-запись' ;;
+                de) _mt_out='Vorhandenen A-Eintrag aktualisieren' ;;
+                ja) _mt_out='既存の A レコードを更新' ;;
+                ko) _mt_out='기존 A 레코드 업데이트' ;;
+                nl) _mt_out='Bestaand A-record bijwerken' ;;
+                el) _mt_out='Ενημέρωση υπάρχουσας εγγραφής A' ;;
+                hi) _mt_out='मौजूदा A रिकॉर्ड अपडेट करें' ;;
+                bn) _mt_out='বিদ্যমান A রেকর্ড আপডেট করুন' ;;
+                it) _mt_out='Aggiorna il record A esistente' ;;
+                tr) _mt_out='Var olan A kaydını güncelle' ;;
+                vi) _mt_out='Cập nhật bản ghi A đang có' ;;
+                pl) _mt_out='Zaktualizuj istniejący rekord A' ;;
+                uk) _mt_out='Оновити наявний A-запис' ;;
+                id) _mt_out='Perbarui rekaman A yang ada' ;;
+                th) _mt_out='อัปเดตเรคอร์ด A ที่มีอยู่' ;;
+                sv) _mt_out='Uppdatera befintlig A-post' ;;
+                fa) _mt_out='رکورد A موجود را به‌روز کن' ;;
+                he) _mt_out='עדכן רשומת A קיימת' ;;
+                ro) _mt_out='Actualizează înregistrarea A existentă' ;;
+                cs) _mt_out='Aktualizuj existující záznam A' ;;
+                hu) _mt_out='Meglévő A-rekord frissítése' ;;
+                *) _mt_out='Update existing A record' ;;
+            esac
+            ;;
+        dns15)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='删除托管的 A 记录' ;;
+                zh-Hant) _mt_out='刪除託管的 A 記錄' ;;
+                es) _mt_out='Eliminar el registro A gestionado' ;;
+                ar) _mt_out='حذف سجل A المُدار' ;;
+                fr) _mt_out='Supprimer l'\''enregistrement A géré' ;;
+                pt) _mt_out='Excluir o registro A gerido' ;;
+                ru) _mt_out='Удалить управляемую A-запись' ;;
+                de) _mt_out='Verwalteten A-Eintrag löschen' ;;
+                ja) _mt_out='管理中の A レコードを削除' ;;
+                ko) _mt_out='관리 중인 A 레코드 삭제' ;;
+                nl) _mt_out='Beheerd A-record verwijderen' ;;
+                el) _mt_out='Διαγραφή διαχειριζόμενης εγγραφής A' ;;
+                hi) _mt_out='प्रबंधित A रिकॉर्ड हटाएँ' ;;
+                bn) _mt_out='পরিচালিত A রেকর্ড মুছুন' ;;
+                it) _mt_out='Elimina il record A gestito' ;;
+                tr) _mt_out='Yönetilen A kaydını sil' ;;
+                vi) _mt_out='Xóa bản ghi A đang quản lý' ;;
+                pl) _mt_out='Usuń zarządzany rekord A' ;;
+                uk) _mt_out='Видалити керований A-запис' ;;
+                id) _mt_out='Hapus rekaman A yang dikelola' ;;
+                th) _mt_out='ลบเรคอร์ด A ที่จัดการ' ;;
+                sv) _mt_out='Ta bort hanterad A-post' ;;
+                fa) _mt_out='رکورد A مدیریت‌شده را حذف کن' ;;
+                he) _mt_out='מחק רשומת A מנוהלת' ;;
+                ro) _mt_out='Șterge înregistrarea A gestionată' ;;
+                cs) _mt_out='Smaž spravovaný záznam A' ;;
+                hu) _mt_out='Kezelt A-rekord törlése' ;;
+                *) _mt_out='Delete managed A record' ;;
+            esac
+            ;;
+        dns16)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='显示公网 IP 与 DNS A 记录' ;;
+                zh-Hant) _mt_out='顯示公網 IP 與 DNS A 記錄' ;;
+                es) _mt_out='Mostrar IP pública y registros A de DNS' ;;
+                ar) _mt_out='عرض IP العام وسجلات DNS A' ;;
+                fr) _mt_out='Afficher l'\''IP publique et les enregistrements A DNS' ;;
+                pt) _mt_out='Mostrar IP público e registros A de DNS' ;;
+                ru) _mt_out='Показать публичный IP и A-записи DNS' ;;
+                de) _mt_out='Öffentliche IP und DNS-A-Einträge zeigen' ;;
+                ja) _mt_out='公開 IP と DNS の A レコードを表示' ;;
+                ko) _mt_out='공인 IP와 DNS A 레코드 표시' ;;
+                nl) _mt_out='Toon publiek IP en DNS-A-records' ;;
+                el) _mt_out='Εμφάνιση δημόσιας IP και εγγραφών A DNS' ;;
+                hi) _mt_out='सार्वजनिक IP और DNS A रिकॉर्ड दिखाएँ' ;;
+                bn) _mt_out='পাবলিক IP ও DNS A রেকর্ড দেখান' ;;
+                it) _mt_out='Mostra IP pubblico e record A DNS' ;;
+                tr) _mt_out='Herkese açık IP ve DNS A kayıtlarını göster' ;;
+                vi) _mt_out='Hiện IP công cộng và bản ghi A DNS' ;;
+                pl) _mt_out='Pokaż publiczne IP i rekordy A DNS' ;;
+                uk) _mt_out='Показати публічний IP і A-записи DNS' ;;
+                id) _mt_out='Tampilkan IP publik dan rekaman A DNS' ;;
+                th) _mt_out='แสดง IP สาธารณะและเรคอร์ด A ของ DNS' ;;
+                sv) _mt_out='Visa publik IP och DNS-A-poster' ;;
+                fa) _mt_out='IP عمومی و رکوردهای A دی‌ان‌اس را نشان بده' ;;
+                he) _mt_out='הצג IP ציבורי ורשומות A של DNS' ;;
+                ro) _mt_out='Arată IP public și înregistrările A DNS' ;;
+                cs) _mt_out='Ukaž veřejnou IP a DNS záznamy A' ;;
+                hu) _mt_out='Nyilvános IP és DNS A-rekordok mutatása' ;;
+                *) _mt_out='Show public IP and DNS A records' ;;
+            esac
+            ;;
+        dns17)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='把一份 DNS 请求 JSON 文件排入队列' ;;
+                zh-Hant) _mt_out='把一份 DNS 請求 JSON 檔排入佇列' ;;
+                es) _mt_out='Encolar un archivo JSON de solicitud DNS' ;;
+                ar) _mt_out='صف ملف JSON لطلب DNS' ;;
+                fr) _mt_out='Mettre en file un fichier JSON de demande DNS' ;;
+                pt) _mt_out='Enfileirar um arquivo JSON de pedido DNS' ;;
+                ru) _mt_out='Поставить в очередь JSON-файл запроса DNS' ;;
+                de) _mt_out='Eine DNS-Anfrage als JSON-Datei einreihen' ;;
+                ja) _mt_out='DNS 依頼の JSON ファイルを列に入れる' ;;
+                ko) _mt_out='DNS 요청 JSON 파일을 대기열에 넣기' ;;
+                nl) _mt_out='Een DNS-verzoek als JSON-bestand in de wachtrij' ;;
+                el) _mt_out='Ουρά για ένα αρχείο JSON αιτήματος DNS' ;;
+                hi) _mt_out='DNS अनुरोध JSON फ़ाइल को कतार में रखें' ;;
+                bn) _mt_out='DNS অনুরোধের JSON ফাইল সারিতে রাখুন' ;;
+                it) _mt_out='Metti in coda un file JSON di richiesta DNS' ;;
+                tr) _mt_out='Bir DNS isteği JSON dosyasını kuyruğa al' ;;
+                vi) _mt_out='Xếp hàng một tệp JSON yêu cầu DNS' ;;
+                pl) _mt_out='Kolejkuj plik JSON żądania DNS' ;;
+                uk) _mt_out='Поставити в чергу JSON-файл запиту DNS' ;;
+                id) _mt_out='Antrekan berkas JSON permintaan DNS' ;;
+                th) _mt_out='เข้าคิวไฟล์ JSON คำขอ DNS' ;;
+                sv) _mt_out='Köa en JSON-fil för DNS-begäran' ;;
+                fa) _mt_out='یک فایل JSON درخواست DNS را در صف بگذار' ;;
+                he) _mt_out='הכנס לתור קובץ JSON של בקשת DNS' ;;
+                ro) _mt_out='Pune în coadă un fișier JSON de cerere DNS' ;;
+                cs) _mt_out='Zařaď do fronty JSON soubor požadavku DNS' ;;
+                hu) _mt_out='DNS-kérés JSON-fájl sorba állítása' ;;
+                *) _mt_out='Queue a DNS request JSON file' ;;
+            esac
+            ;;
+        dns18)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='应用一条等待中的 DNS 请求' ;;
+                zh-Hant) _mt_out='套用一條等待中的 DNS 請求' ;;
+                es) _mt_out='Aplicar una solicitud DNS en espera' ;;
+                ar) _mt_out='تطبيق طلب DNS قيد الانتظار' ;;
+                fr) _mt_out='Appliquer une demande DNS en attente' ;;
+                pt) _mt_out='Aplicar um pedido DNS em espera' ;;
+                ru) _mt_out='Применить ожидающий запрос DNS' ;;
+                de) _mt_out='Eine wartende DNS-Anfrage anwenden' ;;
+                ja) _mt_out='待機中の DNS 依頼を適用' ;;
+                ko) _mt_out='대기 중인 DNS 요청 적용' ;;
+                nl) _mt_out='Een wachtend DNS-verzoek toepassen' ;;
+                el) _mt_out='Εφαρμογή αιτήματος DNS σε αναμονή' ;;
+                hi) _mt_out='प्रतीक्षारत DNS अनुरोध लागू करें' ;;
+                bn) _mt_out='অপেক্ষমাণ DNS অনুরোধ প্রয়োগ করুন' ;;
+                it) _mt_out='Applica una richiesta DNS in attesa' ;;
+                tr) _mt_out='Bekleyen bir DNS isteğini uygula' ;;
+                vi) _mt_out='Áp dụng một yêu cầu DNS đang chờ' ;;
+                pl) _mt_out='Zastosuj oczekujące żądanie DNS' ;;
+                uk) _mt_out='Застосувати запит DNS, що очікує' ;;
+                id) _mt_out='Terapkan permintaan DNS yang menunggu' ;;
+                th) _mt_out='ใช้คำขอ DNS ที่รออยู่' ;;
+                sv) _mt_out='Tillämpa en väntande DNS-begäran' ;;
+                fa) _mt_out='یک درخواست DNS در انتظار را اعمال کن' ;;
+                he) _mt_out='החל בקשת DNS ממתינה' ;;
+                ro) _mt_out='Aplică o cerere DNS în așteptare' ;;
+                cs) _mt_out='Použij čekající požadavek DNS' ;;
+                hu) _mt_out='Várakozó DNS-kérés alkalmazása' ;;
+                *) _mt_out='Apply a waiting DNS request' ;;
+            esac
+            ;;
+        dns19)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='拒绝一条等待中的 DNS 请求' ;;
+                zh-Hant) _mt_out='拒絕一條等待中的 DNS 請求' ;;
+                es) _mt_out='Rechazar una solicitud DNS en espera' ;;
+                ar) _mt_out='رفض طلب DNS قيد الانتظار' ;;
+                fr) _mt_out='Refuser une demande DNS en attente' ;;
+                pt) _mt_out='Recusar um pedido DNS em espera' ;;
+                ru) _mt_out='Отклонить ожидающий запрос DNS' ;;
+                de) _mt_out='Eine wartende DNS-Anfrage ablehnen' ;;
+                ja) _mt_out='待機中の DNS 依頼を辞退' ;;
+                ko) _mt_out='대기 중인 DNS 요청 거절' ;;
+                nl) _mt_out='Een wachtend DNS-verzoek afwijzen' ;;
+                el) _mt_out='Απόρριψη αιτήματος DNS σε αναμονή' ;;
+                hi) _mt_out='प्रतीक्षारत DNS अनुरोध अस्वीकार करें' ;;
+                bn) _mt_out='অপেক্ষমাণ DNS অনুরোধ প্রত্যাখ্যান করুন' ;;
+                it) _mt_out='Rifiuta una richiesta DNS in attesa' ;;
+                tr) _mt_out='Bekleyen bir DNS isteğini reddet' ;;
+                vi) _mt_out='Từ chối một yêu cầu DNS đang chờ' ;;
+                pl) _mt_out='Odrzuć oczekujące żądanie DNS' ;;
+                uk) _mt_out='Відхилити запит DNS, що очікує' ;;
+                id) _mt_out='Tolak permintaan DNS yang menunggu' ;;
+                th) _mt_out='ปฏิเสธคำขอ DNS ที่รออยู่' ;;
+                sv) _mt_out='Avvisa en väntande DNS-begäran' ;;
+                fa) _mt_out='یک درخواست DNS در انتظار را رد کن' ;;
+                he) _mt_out='דחה בקשת DNS ממתינה' ;;
+                ro) _mt_out='Refuză o cerere DNS în așteptare' ;;
+                cs) _mt_out='Odmítni čekající požadavek DNS' ;;
+                hu) _mt_out='Várakozó DNS-kérés elutasítása' ;;
+                *) _mt_out='Decline a waiting DNS request' ;;
+            esac
+            ;;
+        dns101)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='逐条审阅等待中的 DNS 请求' ;;
+                zh-Hant) _mt_out='逐條審閱等待中的 DNS 請求' ;;
+                es) _mt_out='Revisar las solicitudes DNS en espera una por una' ;;
+                ar) _mt_out='مراجعة طلبات DNS المنتظرة واحدة واحدة' ;;
+                fr) _mt_out='Examiner les demandes DNS en attente une par une' ;;
+                pt) _mt_out='Rever os pedidos DNS em espera um a um' ;;
+                ru) _mt_out='Просматривать ожидающие запросы DNS по одному' ;;
+                de) _mt_out='Wartende DNS-Anfragen einzeln ansehen' ;;
+                ja) _mt_out='待機中の DNS 依頼を 1 件ずつ確認' ;;
+                ko) _mt_out='대기 중인 DNS 요청을 하나씩 검토' ;;
+                nl) _mt_out='Wachtende DNS-verzoeken één voor één bekijken' ;;
+                el) _mt_out='Επισκόπηση αιτημάτων DNS σε αναμονή ένα προς ένα' ;;
+                hi) _mt_out='प्रतीक्षारत DNS अनुरोध एक-एक कर देखें' ;;
+                bn) _mt_out='অপেক্ষমাণ DNS অনুরোধ একে একে দেখুন' ;;
+                it) _mt_out='Esamina le richieste DNS in attesa una per una' ;;
+                tr) _mt_out='Bekleyen DNS isteklerini tek tek incele' ;;
+                vi) _mt_out='Xem lần lượt từng yêu cầu DNS đang chờ' ;;
+                pl) _mt_out='Przeglądaj oczekujące żądania DNS pojedynczo' ;;
+                uk) _mt_out='Переглядати запити DNS, що очікують, по одному' ;;
+                id) _mt_out='Tinjau permintaan DNS yang menunggu satu per satu' ;;
+                th) _mt_out='ตรวจคำขอ DNS ที่รอทีละรายการ' ;;
+                sv) _mt_out='Granska väntande DNS-begäranden en i taget' ;;
+                fa) _mt_out='درخواست‌های DNS در انتظار را یکی‌یکی ببین' ;;
+                he) _mt_out='עיין בבקשות DNS ממתינות אחת אחת' ;;
+                ro) _mt_out='Examinează cererile DNS în așteptare una câte una' ;;
+                cs) _mt_out='Prohlédni čekající požadavky DNS jeden po druhém' ;;
+                hu) _mt_out='Várakozó DNS-kérések egyesével' ;;
+                *) _mt_out='Review waiting DNS requests one by one' ;;
+            esac
+            ;;
+        dns102)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='列出线上 A 记录，然后添加、更新、删除或测试 API' ;;
+                zh-Hant) _mt_out='列出線上 A 記錄，然後新增、更新、刪除或測試 API' ;;
+                es) _mt_out='Listar registros A en vivo y luego añadir, actualizar, eliminar o probar la API' ;;
+                ar) _mt_out='سرد سجلات A الحية ثم إضافة أو تحديث أو حذف أو اختبار الواجهة' ;;
+                fr) _mt_out='Lister les enregistrements A en ligne, puis ajouter, mettre à jour, supprimer ou tester l'\''API' ;;
+                pt) _mt_out='Listar registros A ao vivo e depois adicionar, atualizar, remover ou testar a API' ;;
+                ru) _mt_out='Список живых A-записей, затем добавить, обновить, удалить или проверить API' ;;
+                de) _mt_out='Live-A-Einträge listen, dann hinzufügen, aktualisieren, entfernen oder die API prüfen' ;;
+                ja) _mt_out='稼働中の A レコードを一覧し、追加・更新・削除・API 試験' ;;
+                ko) _mt_out='실제 A 레코드를 나열한 뒤 추가, 업데이트, 삭제 또는 API 시험' ;;
+                nl) _mt_out='Live A-records tonen, daarna toevoegen, bijwerken, verwijderen of de API testen' ;;
+                el) _mt_out='Λίστα ζωντανών εγγραφών A και μετά προσθήκη, ενημέρωση, αφαίρεση ή δοκιμή API' ;;
+                hi) _mt_out='लाइव A रिकॉर्ड सूची, फिर जोड़ें, अपडेट, हटाएँ या API जाँचें' ;;
+                bn) _mt_out='লাইভ A রেকর্ডের তালিকা, তারপর যোগ, আপডেট, সরানো বা API পরীক্ষা' ;;
+                it) _mt_out='Elenca i record A attivi, poi aggiungi, aggiorna, rimuovi o prova l'\''API' ;;
+                tr) _mt_out='Canlı A kayıtlarını listele, sonra ekle, güncelle, kaldır veya API'\''yi dene' ;;
+                vi) _mt_out='Liệt kê bản ghi A đang chạy, rồi thêm, cập nhật, xóa hoặc thử API' ;;
+                pl) _mt_out='Wypisz aktywne rekordy A, potem dodaj, zaktualizuj, usuń lub sprawdź API' ;;
+                uk) _mt_out='Список живих A-записів, потім додати, оновити, видалити або перевірити API' ;;
+                id) _mt_out='Daftar rekaman A yang hidup, lalu tambah, perbarui, hapus, atau uji API' ;;
+                th) _mt_out='แสดงเรคอร์ด A ที่ใช้งาน แล้วเพิ่ม อัปเดต ลบ หรือทดสอบ API' ;;
+                sv) _mt_out='Lista aktiva A-poster, sedan lägg till, uppdatera, ta bort eller prova API' ;;
+                fa) _mt_out='رکوردهای A زنده را فهرست کن، سپس بیفزای، به‌روز کن، حذف کن یا API را بیازمای' ;;
+                he) _mt_out='הצג רשומות A חיות, ואז הוסף, עדכן, הסר או בדוק את ה-API' ;;
+                ro) _mt_out='Listează înregistrările A active, apoi adaugă, actualizează, elimină sau testează API' ;;
+                cs) _mt_out='Vypiš živé záznamy A, pak přidej, aktualizuj, odeber nebo vyzkoušej API' ;;
+                hu) _mt_out='Élő A-rekordok listája, majd hozzáadás, frissítés, törlés vagy API próba' ;;
+                *) _mt_out='List live A records, then add, update, remove, or test the API' ;;
+            esac
+            ;;
+        sudo51)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='写一份可审阅的本地 JSON 授权' ;;
+                zh-Hant) _mt_out='寫一份可審閱的本機 JSON 授權' ;;
+                es) _mt_out='Escribir una concesión JSON local que puedes revisar' ;;
+                ar) _mt_out='اكتب منحة JSON محلية يمكنك مراجعتها' ;;
+                fr) _mt_out='Écrire une autorisation JSON locale à examiner' ;;
+                pt) _mt_out='Escrever uma concessão JSON local para rever' ;;
+                ru) _mt_out='Записать локальную JSON-выдачу для просмотра' ;;
+                de) _mt_out='Eine lokale JSON-Freigabe zum Ansehen schreiben' ;;
+                ja) _mt_out='確認できるローカル JSON 付与を書く' ;;
+                ko) _mt_out='검토할 로컬 JSON 부여를 작성' ;;
+                nl) _mt_out='Schrijf een lokale JSON-toekenning om te bekijken' ;;
+                el) _mt_out='Γράψτε μια τοπική χορήγηση JSON για επισκόπηση' ;;
+                hi) _mt_out='समीक्षा योग्य स्थानीय JSON अनुदान लिखें' ;;
+                bn) _mt_out='দেখে নেওয়ার মতো স্থানীয় JSON অনুমোদন লিখুন' ;;
+                it) _mt_out='Scrivi una concessione JSON locale da esaminare' ;;
+                tr) _mt_out='İncelenebilir yerel bir JSON yetkisi yaz' ;;
+                vi) _mt_out='Viết một giấy cấp quyền JSON cục bộ để xem lại' ;;
+                pl) _mt_out='Napisz lokalne nadanie JSON do przejrzenia' ;;
+                uk) _mt_out='Записати локальне JSON-надання для перегляду' ;;
+                id) _mt_out='Tulis pemberian JSON lokal untuk ditinjau' ;;
+                th) _mt_out='เขียนการให้สิทธิ์ JSON ในเครื่องเพื่อตรวจ' ;;
+                sv) _mt_out='Skriv en lokal JSON-tilldelning att granska' ;;
+                fa) _mt_out='یک اعطای JSON محلی بنویس که بتوانی ببینی' ;;
+                he) _mt_out='כתוב הענקה JSON מקומית שאפשר לעיין בה' ;;
+                ro) _mt_out='Scrie o acordare JSON locală de examinat' ;;
+                cs) _mt_out='Napiš místní JSON udělení k prohlédnutí' ;;
+                hu) _mt_out='Átnézhető helyi JSON-engedély írása' ;;
+                *) _mt_out='Write a local JSON grant you can review' ;;
+            esac
+            ;;
+        sudo52)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='以当前登录把 type-2-switch 授权排入队列' ;;
+                zh-Hant) _mt_out='以目前登入把 type-2-switch 授權排入佇列' ;;
+                es) _mt_out='Encolar una concesión type-2-switch como este usuario' ;;
+                ar) _mt_out='صف منحة type-2-switch بهذا الدخول' ;;
+                fr) _mt_out='Mettre en file une autorisation type-2-switch pour cette session' ;;
+                pt) _mt_out='Enfileirar uma concessão type-2-switch como este login' ;;
+                ru) _mt_out='Поставить в очередь выдачу type-2-switch от этого входа' ;;
+                de) _mt_out='Eine type-2-switch-Freigabe als diese Anmeldung einreihen' ;;
+                ja) _mt_out='このログインとして type-2-switch 付与を列に入れる' ;;
+                ko) _mt_out='이 로그인으로 type-2-switch 부여를 대기열에 넣기' ;;
+                nl) _mt_out='Een type-2-switch-toekenning als deze login in de wachtrij' ;;
+                el) _mt_out='Ουρά χορήγησης type-2-switch ως αυτή η σύνδεση' ;;
+                hi) _mt_out='इस लॉगिन के रूप में type-2-switch अनुदान कतार में रखें' ;;
+                bn) _mt_out='এই লগইন হিসেবে type-2-switch অনুমোদন সারিতে রাখুন' ;;
+                it) _mt_out='Metti in coda una concessione type-2-switch come questo login' ;;
+                tr) _mt_out='Bu oturum olarak bir type-2-switch yetkisini kuyruğa al' ;;
+                vi) _mt_out='Xếp hàng giấy type-2-switch với đăng nhập này' ;;
+                pl) _mt_out='Kolejkuj nadanie type-2-switch jako to logowanie' ;;
+                uk) _mt_out='Поставити в чергу надання type-2-switch від цього входу' ;;
+                id) _mt_out='Antrekan pemberian type-2-switch sebagai login ini' ;;
+                th) _mt_out='เข้าคิวการให้สิทธิ์ type-2-switch ในชื่อล็อกอินนี้' ;;
+                sv) _mt_out='Köa en type-2-switch-tilldelning som denna inloggning' ;;
+                fa) _mt_out='یک اعطای type-2-switch را با این ورود در صف بگذار' ;;
+                he) _mt_out='הכנס לתור הענקה type-2-switch בשם כניסה זו' ;;
+                ro) _mt_out='Pune în coadă o acordare type-2-switch ca acest login' ;;
+                cs) _mt_out='Zařaď udělení type-2-switch jako toto přihlášení' ;;
+                hu) _mt_out='type-2-switch engedély sorba állítása ezzel a belépéssel' ;;
+                *) _mt_out='Queue a type-2-switch grant as this login' ;;
+            esac
+            ;;
+        sudo53)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='打印 sudoer 文件（不安装目标）' ;;
+                zh-Hant) _mt_out='列印 sudoer 檔（不安裝目標）' ;;
+                es) _mt_out='Imprimir el archivo sudoer (no instala el destino)' ;;
+                ar) _mt_out='اطبع ملف sudoer (لا يثبّت الوجهة)' ;;
+                fr) _mt_out='Imprimer le fichier sudoer (n'\''installe pas la destination)' ;;
+                pt) _mt_out='Imprimir o arquivo sudoer (não instala o destino)' ;;
+                ru) _mt_out='Печатать файл sudoer (не устанавливает назначение)' ;;
+                de) _mt_out='Die sudoer-Datei drucken (installiert das Ziel nicht)' ;;
+                ja) _mt_out='sudoer ファイルを表示（宛先はインストールしない）' ;;
+                ko) _mt_out='sudoer 파일을 출력 (대상은 설치하지 않음)' ;;
+                nl) _mt_out='Druk het sudoer-bestand (installaat de bestemming niet)' ;;
+                el) _mt_out='Εκτύπωση αρχείου sudoer (δεν εγκαθιστά τον προορισμό)' ;;
+                hi) _mt_out='sudoer फ़ाइल छापें (गंतव्य स्थापित नहीं)' ;;
+                bn) _mt_out='sudoer ফাইল ছাপুন (গন্তব্য ইনস্টল করে না)' ;;
+                it) _mt_out='Stampa il file sudoer (non installa la destinazione)' ;;
+                tr) _mt_out='sudoer dosyasını yazdır (hedefi kurmaz)' ;;
+                vi) _mt_out='In tệp sudoer (không cài đích)' ;;
+                pl) _mt_out='Wypisz plik sudoer (nie instaluje celu)' ;;
+                uk) _mt_out='Надрукувати файл sudoer (не встановлює призначення)' ;;
+                id) _mt_out='Cetak berkas sudoer (tidak memasang tujuan)' ;;
+                th) _mt_out='พิมพ์ไฟล์ sudoer (ไม่ติดตั้งปลายทาง)' ;;
+                sv) _mt_out='Skriv ut sudoer-filen (installerar inte målet)' ;;
+                fa) _mt_out='فایل sudoer را چاپ کن (مقصد را نصب نمی‌کند)' ;;
+                he) _mt_out='הדפס את קובץ sudoer (לא מתקין את היעד)' ;;
+                ro) _mt_out='Tipărește fișierul sudoer (nu instalează destinația)' ;;
+                cs) _mt_out='Vypiš soubor sudoer (neinstaluje cíl)' ;;
+                hu) _mt_out='sudoer fájl kiírása (a célt nem telepíti)' ;;
+                *) _mt_out='Print the sudoer file (does not install dest)' ;;
+            esac
+            ;;
+        sudo56)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='移除 Linux 用户 dns-adm' ;;
+                zh-Hant) _mt_out='移除 Linux 使用者 dns-adm' ;;
+                es) _mt_out='Quitar el usuario Linux dns-adm' ;;
+                ar) _mt_out='أزل مستخدم لينكس dns-adm' ;;
+                fr) _mt_out='Retirer l'\''utilisateur Linux dns-adm' ;;
+                pt) _mt_out='Remover o usuário Linux dns-adm' ;;
+                ru) _mt_out='Удалить пользователя Linux dns-adm' ;;
+                de) _mt_out='Linux-Benutzer dns-adm entfernen' ;;
+                ja) _mt_out='Linux ユーザー dns-adm を削除' ;;
+                ko) _mt_out='Linux 사용자 dns-adm 제거' ;;
+                nl) _mt_out='Linux-gebruiker dns-adm verwijderen' ;;
+                el) _mt_out='Αφαίρεση χρήστη Linux dns-adm' ;;
+                hi) _mt_out='Linux उपयोगकर्ता dns-adm हटाएँ' ;;
+                bn) _mt_out='Linux ব্যবহারকারী dns-adm সরান' ;;
+                it) _mt_out='Rimuovi l'\''utente Linux dns-adm' ;;
+                tr) _mt_out='Linux kullanıcısı dns-adm kaldır' ;;
+                vi) _mt_out='Gỡ người dùng Linux dns-adm' ;;
+                pl) _mt_out='Usuń użytkownika Linux dns-adm' ;;
+                uk) _mt_out='Видалити користувача Linux dns-adm' ;;
+                id) _mt_out='Hapus pengguna Linux dns-adm' ;;
+                th) _mt_out='เอาผู้ใช้ลินุกซ์ dns-adm ออก' ;;
+                sv) _mt_out='Ta bort Linux-användaren dns-adm' ;;
+                fa) _mt_out='کاربر لینوکس dns-adm را بردار' ;;
+                he) _mt_out='הסר את משתמש לינוקס dns-adm' ;;
+                ro) _mt_out='Elimină utilizatorul Linux dns-adm' ;;
+                cs) _mt_out='Odeber uživatele Linux dns-adm' ;;
+                hu) _mt_out='A dns-adm Linux-felhasználó eltávolítása' ;;
+                *) _mt_out='Remove Linux user dns-adm' ;;
+            esac
+            ;;
+        self62)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='显示本地版本' ;;
+                zh-Hant) _mt_out='顯示本機版本' ;;
+                es) _mt_out='Mostrar la versión local' ;;
+                ar) _mt_out='عرض الإصدار المحلي' ;;
+                fr) _mt_out='Afficher la version locale' ;;
+                pt) _mt_out='Mostrar a versão local' ;;
+                ru) _mt_out='Показать локальную версию' ;;
+                de) _mt_out='Lokale Version zeigen' ;;
+                ja) _mt_out='ローカルの版を表示' ;;
+                ko) _mt_out='로컬 버전 표시' ;;
+                nl) _mt_out='Lokale versie tonen' ;;
+                el) _mt_out='Εμφάνιση τοπικής έκδοσης' ;;
+                hi) _mt_out='स्थानीय संस्करण दिखाएँ' ;;
+                bn) _mt_out='স্থানীয় সংস্করণ দেখান' ;;
+                it) _mt_out='Mostra la versione locale' ;;
+                tr) _mt_out='Yerel sürümü göster' ;;
+                vi) _mt_out='Hiện phiên bản cục bộ' ;;
+                pl) _mt_out='Pokaż lokalną wersję' ;;
+                uk) _mt_out='Показати локальну версію' ;;
+                id) _mt_out='Tampilkan versi lokal' ;;
+                th) _mt_out='แสดงรุ่นในเครื่อง' ;;
+                sv) _mt_out='Visa lokal version' ;;
+                fa) _mt_out='نسخه محلی را نشان بده' ;;
+                he) _mt_out='הצג גרסה מקומית' ;;
+                ro) _mt_out='Arată versiunea locală' ;;
+                cs) _mt_out='Ukaž místní verzi' ;;
+                hu) _mt_out='Helyi verzió mutatása' ;;
+                *) _mt_out='Show local version' ;;
+            esac
+            ;;
+        self63)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='显示诊断（Type 0 与保险库字段，不含令牌）' ;;
+                zh-Hant) _mt_out='顯示診斷（Type 0 與保險庫欄位，不含權杖）' ;;
+                es) _mt_out='Mostrar diagnóstico (Type 0 y campos de bóveda, sin token)' ;;
+                ar) _mt_out='عرض التشخيص (Type 0 وحقول الخزنة، بلا رمز)' ;;
+                fr) _mt_out='Afficher le diagnostic (Type 0 et champs du coffre, sans jeton)' ;;
+                pt) _mt_out='Mostrar diagnóstico (Type 0 e campos do cofre, sem token)' ;;
+                ru) _mt_out='Показать диагностику (Type 0 и поля хранилища, без токена)' ;;
+                de) _mt_out='Diagnose zeigen (Type 0 und Tresorfelder, kein Token)' ;;
+                ja) _mt_out='診断を表示（Type 0 と保管庫の項目、トークンなし）' ;;
+                ko) _mt_out='진단 표시 (Type 0 과 보관함 필드, 토큰 없음)' ;;
+                nl) _mt_out='Diagnose tonen (Type 0 en kluisvelden, geen token)' ;;
+                el) _mt_out='Εμφάνιση διάγνωσης (Type 0 και πεδία θυρίδας, χωρίς διακριτικό)' ;;
+                hi) _mt_out='निदान दिखाएँ (Type 0 और तिजोरी फ़ील्ड, टोकन नहीं)' ;;
+                bn) _mt_out='নিদান দেখান (Type 0 ও ভল্ট ফিল্ড, টোকেন নয়)' ;;
+                it) _mt_out='Mostra diagnostica (Type 0 e campi cassaforte, senza token)' ;;
+                tr) _mt_out='Tanı göster (Type 0 ve kasa alanları, jeton yok)' ;;
+                vi) _mt_out='Hiện chẩn đoán (Type 0 và trường kho, không mã)' ;;
+                pl) _mt_out='Pokaż diagnostykę (Type 0 i pola sejfu, bez tokenu)' ;;
+                uk) _mt_out='Показати діагностику (Type 0 і поля сховища, без токена)' ;;
+                id) _mt_out='Tampilkan diagnostik (Type 0 dan bidang brankas, tanpa token)' ;;
+                th) _mt_out='แสดงการวินิจฉัย (Type 0 และช่องตู้เซฟ ไม่มีโทเคน)' ;;
+                sv) _mt_out='Visa diagnostik (Type 0 och valvfält, ingen token)' ;;
+                fa) _mt_out='تشخیص را نشان بده (Type 0 و فیلدهای گاوصندوق، بدون نشانه)' ;;
+                he) _mt_out='הצג אבחון (Type 0 ושדות כספת, בלי אסימון)' ;;
+                ro) _mt_out='Arată diagnosticul (Type 0 și câmpuri de seif, fără token)' ;;
+                cs) _mt_out='Ukaž diagnostiku (Type 0 a pole trezoru, bez tokenu)' ;;
+                hu) _mt_out='Diagnosztika mutatása (Type 0 és széfmezők, token nélkül)' ;;
+                *) _mt_out='Show diagnostics (Type 0 + vault fields, no token)' ;;
+            esac
+            ;;
+        self67)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='放置此 CLI（复制本文件；不下载）' ;;
+                zh-Hant) _mt_out='放置此 CLI（複製本檔；不下載）' ;;
+                es) _mt_out='Colocar este CLI (copiar este archivo; sin descarga)' ;;
+                ar) _mt_out='ضع هذا البرنامج (انسخ هذا الملف؛ بلا تنزيل)' ;;
+                fr) _mt_out='Placer ce CLI (copier ce fichier ; pas de téléchargement)' ;;
+                pt) _mt_out='Colocar este CLI (copiar este arquivo; sem download)' ;;
+                ru) _mt_out='Разместить эту программу (копия этого файла; без загрузки)' ;;
+                de) _mt_out='Dieses CLI platzieren (diese Datei kopieren; kein Download)' ;;
+                ja) _mt_out='この CLI を配置（このファイルをコピー；取得しない）' ;;
+                ko) _mt_out='이 CLI 배치 (이 파일을 복사; 다운로드 없음)' ;;
+                nl) _mt_out='Deze CLI plaatsen (dit bestand kopiëren; geen download)' ;;
+                el) _mt_out='Τοποθέτηση αυτού του CLI (αντιγραφή αυτού του αρχείου· χωρίς λήψη)' ;;
+                hi) _mt_out='यह CLI रखें (यह फ़ाइल कॉपी करें; डाउनलोड नहीं)' ;;
+                bn) _mt_out='এই CLI রাখুন (এই ফাইল অনুলিপি; ডাউনলোড নয়)' ;;
+                it) _mt_out='Posiziona questo CLI (copia questo file; niente scaricamento)' ;;
+                tr) _mt_out='Bu CLI'\''yi yerleştir (bu dosyayı kopyala; indirme yok)' ;;
+                vi) _mt_out='Đặt CLI này (sao chép tệp này; không tải)' ;;
+                pl) _mt_out='Umieść to CLI (kopia tego pliku; bez pobrania)' ;;
+                uk) _mt_out='Розмістити цю програму (копія цього файлу; без завантаження)' ;;
+                id) _mt_out='Tempatkan CLI ini (salin berkas ini; tanpa unduh)' ;;
+                th) _mt_out='วาง CLI นี้ (คัดลอกไฟล์นี้ ไม่ดาวน์โหลด)' ;;
+                sv) _mt_out='Placera detta CLI (kopiera den här filen; ingen hämtning)' ;;
+                fa) _mt_out='این CLI را بگذار (این فایل را کپی کن؛ بدون دریافت)' ;;
+                he) _mt_out='מקם את ה-CLI הזה (העתק קובץ זה; בלי הורדה)' ;;
+                ro) _mt_out='Plasează acest CLI (copiază acest fișier; fără descărcare)' ;;
+                cs) _mt_out='Umísti toto CLI (kopie tohoto souboru; bez stažení)' ;;
+                hu) _mt_out='Ez a CLI elhelyezése (e fájl másolása; letöltés nélkül)' ;;
+                *) _mt_out='Place this CLI (copy this file; no download)' ;;
+            esac
+            ;;
+        self68)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='移除托管的二进制（确认或 --force）' ;;
+                zh-Hant) _mt_out='移除託管的二進位（確認或 --force）' ;;
+                es) _mt_out='Quitar el binario gestionado (confirmar o --force)' ;;
+                ar) _mt_out='أزل الثنائي المُدار (أكّد أو --force)' ;;
+                fr) _mt_out='Retirer le binaire géré (confirmer ou --force)' ;;
+                pt) _mt_out='Remover o binário gerido (confirmar ou --force)' ;;
+                ru) _mt_out='Удалить управляемый файл (подтвердить или --force)' ;;
+                de) _mt_out='Verwaltete Binärdatei entfernen (bestätigen oder --force)' ;;
+                ja) _mt_out='管理中のバイナリを削除（確認または --force）' ;;
+                ko) _mt_out='관리 중인 바이너리 제거 (확인 또는 --force)' ;;
+                nl) _mt_out='Beheerd binair bestand verwijderen (bevestigen of --force)' ;;
+                el) _mt_out='Αφαίρεση διαχειριζόμενου δυαδικού (επιβεβαίωση ή --force)' ;;
+                hi) _mt_out='प्रबंधित बाइनरी हटाएँ (पुष्टि या --force)' ;;
+                bn) _mt_out='পরিচালিত বাইনারি সরান (নিশ্চিত বা --force)' ;;
+                it) _mt_out='Rimuovi il binario gestito (conferma o --force)' ;;
+                tr) _mt_out='Yönetilen ikiliyi kaldır (onayla veya --force)' ;;
+                vi) _mt_out='Gỡ tệp nhị phân đang quản lý (xác nhận hoặc --force)' ;;
+                pl) _mt_out='Usuń zarządzany plik (potwierdź lub --force)' ;;
+                uk) _mt_out='Видалити керований файл (підтвердити або --force)' ;;
+                id) _mt_out='Hapus biner yang dikelola (konfirmasi atau --force)' ;;
+                th) _mt_out='เอาไบนารีที่จัดการออก (ยืนยันหรือ --force)' ;;
+                sv) _mt_out='Ta bort hanterad binär (bekräfta eller --force)' ;;
+                fa) _mt_out='باینری مدیریت‌شده را بردار (تأیید یا --force)' ;;
+                he) _mt_out='הסר קובץ בינארי מנוהל (אשר או --force)' ;;
+                ro) _mt_out='Elimină binarul gestionat (confirmă sau --force)' ;;
+                cs) _mt_out='Odeber spravovaný binární soubor (potvrď nebo --force)' ;;
+                hu) _mt_out='Kezelt bináris eltávolítása (megerősítés vagy --force)' ;;
+                *) _mt_out='Remove managed binary (confirm or --force)' ;;
+            esac
+            ;;
+        self69)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='显示正在运行的路径与安装路径' ;;
+                zh-Hant) _mt_out='顯示正在執行的路徑與安裝路徑' ;;
+                es) _mt_out='Mostrar las rutas en ejecución y de instalación' ;;
+                ar) _mt_out='عرض مسار التشغيل ومسار التثبيت' ;;
+                fr) _mt_out='Afficher les chemins d'\''exécution et d'\''installation' ;;
+                pt) _mt_out='Mostrar os caminhos em execução e de instalação' ;;
+                ru) _mt_out='Показать путь запуска и путь установки' ;;
+                de) _mt_out='Laufenden Pfad und Installationspfad zeigen' ;;
+                ja) _mt_out='実行中のパスと配置先を表示' ;;
+                ko) _mt_out='실행 경로와 설치 경로 표시' ;;
+                nl) _mt_out='Actief pad en installatiepad tonen' ;;
+                el) _mt_out='Εμφάνιση διαδρομής εκτέλεσης και εγκατάστασης' ;;
+                hi) _mt_out='चल रहा पथ और स्थापना पथ दिखाएँ' ;;
+                bn) _mt_out='চলমান পথ ও ইনস্টল পথ দেখান' ;;
+                it) _mt_out='Mostra i percorsi in esecuzione e di installazione' ;;
+                tr) _mt_out='Çalışan yolu ve kurulum yolunu göster' ;;
+                vi) _mt_out='Hiện đường dẫn đang chạy và đường dẫn cài' ;;
+                pl) _mt_out='Pokaż ścieżkę działania i ścieżkę instalacji' ;;
+                uk) _mt_out='Показати шлях запуску і шлях встановлення' ;;
+                id) _mt_out='Tampilkan jalur yang berjalan dan jalur pemasangan' ;;
+                th) _mt_out='แสดงพาธที่กำลังรันและพาธติดตั้ง' ;;
+                sv) _mt_out='Visa körsökväg och installationssökväg' ;;
+                fa) _mt_out='مسیر در حال اجرا و مسیر نصب را نشان بده' ;;
+                he) _mt_out='הצג נתיב רץ ונתיב התקנה' ;;
+                ro) _mt_out='Arată calea în rulare și calea de instalare' ;;
+                cs) _mt_out='Ukaž běžící cestu a cestu instalace' ;;
+                hu) _mt_out='Futó útvonal és telepítési útvonal mutatása' ;;
+                *) _mt_out='Show running and install paths' ;;
+            esac
+            ;;
+        unknown_front)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='不是菜单选项。下一步：输入 1、5、6、7、9 离开，或列出的命令名。' ;;
+                zh-Hant) _mt_out='不是選單選項。下一步：輸入 1、5、6、7、9 離開，或列出的命令名稱。' ;;
+                es) _mt_out='No es una opción del menú. Siguiente: escriba 1, 5, 6, 7, 9 para salir, o un nombre de comando listado.' ;;
+                ar) _mt_out='ليس خيار قائمة. التالي: أدخل 1 أو 5 أو 6 أو 7 أو 9 للمغادرة، أو اسم أمر ظاهر.' ;;
+                fr) _mt_out='Pas un choix de menu. Ensuite : entrez 1, 5, 6, 7, 9 pour quitter, ou un nom de commande listé.' ;;
+                pt) _mt_out='Não é uma opção de menu. A seguir: digite 1, 5, 6, 7, 9 para sair, ou um nome de comando listado.' ;;
+                ru) _mt_out='Не пункт меню. Дальше: введите 1, 5, 6, 7, 9 чтобы выйти, или имя команды из списка.' ;;
+                de) _mt_out='Keine Menüauswahl. Als Nächstes: 1, 5, 6, 7, 9 zum Verlassen, oder einen gelisteten Befehlsnamen.' ;;
+                ja) _mt_out='メニューの選択ではありません。次：1、5、6、7、9 で終了するか、一覧のコマンド名。' ;;
+                ko) _mt_out='메뉴 선택이 아닙니다. 다음: 1, 5, 6, 7, 9 로 나가거나 목록의 명령 이름.' ;;
+                nl) _mt_out='Geen menukeuze. Volgende: voer 1, 5, 6, 7, 9 in om te stoppen, of een vermelde opdrachtnaam.' ;;
+                el) _mt_out='Δεν είναι επιλογή μενού. Επόμενο: 1, 5, 6, 7, 9 για έξοδο, ή ένα όνομα εντολής από τη λίστα.' ;;
+                hi) _mt_out='मेनू विकल्प नहीं। आगे: छोड़ने के लिए 1, 5, 6, 7, 9, या सूची का कमांड नाम।' ;;
+                bn) _mt_out='মেনু পছন্দ নয়। পরের ধাপ: ছাড়তে 1, 5, 6, 7, 9, বা তালিকার কমান্ডের নাম।' ;;
+                it) _mt_out='Non è una scelta di menu. Poi: inserisci 1, 5, 6, 7, 9 per uscire, o un nome di comando in elenco.' ;;
+                tr) _mt_out='Menü seçimi değil. Sonraki: ayrılmak için 1, 5, 6, 7, 9 veya listelenen bir komut adı.' ;;
+                vi) _mt_out='Không phải mục menu. Tiếp: nhập 1, 5, 6, 7, 9 để thoát, hoặc một tên lệnh trong danh sách.' ;;
+                pl) _mt_out='To nie jest wybór menu. Dalej: wpisz 1, 5, 6, 7, 9 aby wyjść, albo nazwę polecenia z listy.' ;;
+                uk) _mt_out='Не пункт меню. Далі: введіть 1, 5, 6, 7, 9 щоб вийти, або ім'\''я команди зі списку.' ;;
+                id) _mt_out='Bukan pilihan menu. Berikutnya: masukkan 1, 5, 6, 7, 9 untuk keluar, atau nama perintah yang tertera.' ;;
+                th) _mt_out='ไม่ใช่ตัวเลือกเมนู ขั้นถัดไป: ใส่ 1, 5, 6, 7, 9 เพื่อออก หรือชื่อคำสั่งในรายการ' ;;
+                sv) _mt_out='Inte ett menyval. Nästa: ange 1, 5, 6, 7, 9 för att lämna, eller ett listat kommandonamn.' ;;
+                fa) _mt_out='گزینه منو نیست. بعد: 1، 5، 6، 7، 9 برای خروج، یا یک نام فرمان فهرست‌شده.' ;;
+                he) _mt_out='לא בחירת תפריט. הבא: 1, 5, 6, 7, 9 כדי לצאת, או שם פקודה מהרשימה.' ;;
+                ro) _mt_out='Nu este o alegere de meniu. Apoi: introduceți 1, 5, 6, 7, 9 pentru a ieși, sau un nume de comandă din listă.' ;;
+                cs) _mt_out='Není volba nabídky. Dál: zadejte 1, 5, 6, 7, 9 pro odchod, nebo název příkazu ze seznamu.' ;;
+                hu) _mt_out='Nem menüválasztás. Következő: 1, 5, 6, 7, 9 a kilépéshez, vagy egy felsorolt parancsnév.' ;;
+                *) _mt_out='Not a menu choice. Next: enter 1, 5, 6, 7, 9 to leave, or a listed command name.' ;;
+            esac
+            ;;
+        unknown_dns)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='不是菜单选项。下一步：输入 11-19、101-102、0 返回，或列出的命令名。' ;;
+                zh-Hant) _mt_out='不是選單選項。下一步：輸入 11-19、101-102、0 返回，或列出的命令名稱。' ;;
+                es) _mt_out='No es una opción del menú. Siguiente: escriba 11-19, 101-102, 0 volver, o un nombre de comando listado.' ;;
+                ar) _mt_out='ليس خيار قائمة. التالي: أدخل 11-19 أو 101-102 أو 0 للرجوع، أو اسم أمر ظاهر.' ;;
+                fr) _mt_out='Pas un choix de menu. Ensuite : entrez 11-19, 101-102, 0 retour, ou un nom de commande listé.' ;;
+                pt) _mt_out='Não é uma opção de menu. A seguir: digite 11-19, 101-102, 0 voltar, ou um nome de comando listado.' ;;
+                ru) _mt_out='Не пункт меню. Дальше: введите 11-19, 101-102, 0 назад, или имя команды из списка.' ;;
+                de) _mt_out='Keine Menüauswahl. Als Nächstes: 11-19, 101-102, 0 zurück, oder einen gelisteten Befehlsnamen.' ;;
+                ja) _mt_out='メニューの選択ではありません。次：11-19、101-102、0 で戻る、または一覧のコマンド名。' ;;
+                ko) _mt_out='메뉴 선택이 아닙니다. 다음: 11-19, 101-102, 0 뒤로, 또는 목록의 명령 이름.' ;;
+                nl) _mt_out='Geen menukeuze. Volgende: voer 11-19, 101-102, 0 terug in, of een vermelde opdrachtnaam.' ;;
+                el) _mt_out='Δεν είναι επιλογή μενού. Επόμενο: 11-19, 101-102, 0 πίσω, ή ένα όνομα εντολής από τη λίστα.' ;;
+                hi) _mt_out='मेनू विकल्प नहीं। आगे: 11-19, 101-102, 0 वापस, या सूची का कमांड नाम।' ;;
+                bn) _mt_out='মেনু পছন্দ নয়। পরের ধাপ: 11-19, 101-102, 0 ফিরে, বা তালিকার কমান্ডের নাম।' ;;
+                it) _mt_out='Non è una scelta di menu. Poi: inserisci 11-19, 101-102, 0 indietro, o un nome di comando in elenco.' ;;
+                tr) _mt_out='Menü seçimi değil. Sonraki: 11-19, 101-102, 0 geri, veya listelenen bir komut adı.' ;;
+                vi) _mt_out='Không phải mục menu. Tiếp: nhập 11-19, 101-102, 0 quay lại, hoặc một tên lệnh trong danh sách.' ;;
+                pl) _mt_out='To nie jest wybór menu. Dalej: wpisz 11-19, 101-102, 0 wstecz, albo nazwę polecenia z listy.' ;;
+                uk) _mt_out='Не пункт меню. Далі: введіть 11-19, 101-102, 0 назад, або ім'\''я команди зі списку.' ;;
+                id) _mt_out='Bukan pilihan menu. Berikutnya: masukkan 11-19, 101-102, 0 kembali, atau nama perintah yang tertera.' ;;
+                th) _mt_out='ไม่ใช่ตัวเลือกเมนู ขั้นถัดไป: ใส่ 11-19, 101-102, 0 กลับ หรือชื่อคำสั่งในรายการ' ;;
+                sv) _mt_out='Inte ett menyval. Nästa: ange 11-19, 101-102, 0 tillbaka, eller ett listat kommandonamn.' ;;
+                fa) _mt_out='گزینه منو نیست. بعد: 11-19، 101-102، 0 بازگشت، یا یک نام فرمان فهرست‌شده.' ;;
+                he) _mt_out='לא בחירת תפריט. הבא: 11-19, 101-102, 0 חזרה, או שם פקודה מהרשימה.' ;;
+                ro) _mt_out='Nu este o alegere de meniu. Apoi: introduceți 11-19, 101-102, 0 înapoi, sau un nume de comandă din listă.' ;;
+                cs) _mt_out='Není volba nabídky. Dál: zadejte 11-19, 101-102, 0 zpět, nebo název příkazu ze seznamu.' ;;
+                hu) _mt_out='Nem menüválasztás. Következő: 11-19, 101-102, 0 vissza, vagy egy felsorolt parancsnév.' ;;
+                *) _mt_out='Not a menu choice. Next: enter 11-19, 101-102, 0 back, or a listed command name.' ;;
+            esac
+            ;;
+        unknown_sudoers)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='不是菜单选项。下一步：输入 51-53、56、0 返回，或列出的命令名。' ;;
+                zh-Hant) _mt_out='不是選單選項。下一步：輸入 51-53、56、0 返回，或列出的命令名稱。' ;;
+                es) _mt_out='No es una opción del menú. Siguiente: escriba 51-53, 56, 0 volver, o un nombre de comando listado.' ;;
+                ar) _mt_out='ليس خيار قائمة. التالي: أدخل 51-53 أو 56 أو 0 للرجوع، أو اسم أمر ظاهر.' ;;
+                fr) _mt_out='Pas un choix de menu. Ensuite : entrez 51-53, 56, 0 retour, ou un nom de commande listé.' ;;
+                pt) _mt_out='Não é uma opção de menu. A seguir: digite 51-53, 56, 0 voltar, ou um nome de comando listado.' ;;
+                ru) _mt_out='Не пункт меню. Дальше: введите 51-53, 56, 0 назад, или имя команды из списка.' ;;
+                de) _mt_out='Keine Menüauswahl. Als Nächstes: 51-53, 56, 0 zurück, oder einen gelisteten Befehlsnamen.' ;;
+                ja) _mt_out='メニューの選択ではありません。次：51-53、56、0 で戻る、または一覧のコマンド名。' ;;
+                ko) _mt_out='메뉴 선택이 아닙니다. 다음: 51-53, 56, 0 뒤로, 또는 목록의 명령 이름.' ;;
+                nl) _mt_out='Geen menukeuze. Volgende: voer 51-53, 56, 0 terug in, of een vermelde opdrachtnaam.' ;;
+                el) _mt_out='Δεν είναι επιλογή μενού. Επόμενο: 51-53, 56, 0 πίσω, ή ένα όνομα εντολής από τη λίστα.' ;;
+                hi) _mt_out='मेनू विकल्प नहीं। आगे: 51-53, 56, 0 वापस, या सूची का कमांड नाम।' ;;
+                bn) _mt_out='মেনু পছন্দ নয়। পরের ধাপ: 51-53, 56, 0 ফিরে, বা তালিকার কমান্ডের নাম।' ;;
+                it) _mt_out='Non è una scelta di menu. Poi: inserisci 51-53, 56, 0 indietro, o un nome di comando in elenco.' ;;
+                tr) _mt_out='Menü seçimi değil. Sonraki: 51-53, 56, 0 geri, veya listelenen bir komut adı.' ;;
+                vi) _mt_out='Không phải mục menu. Tiếp: nhập 51-53, 56, 0 quay lại, hoặc một tên lệnh trong danh sách.' ;;
+                pl) _mt_out='To nie jest wybór menu. Dalej: wpisz 51-53, 56, 0 wstecz, albo nazwę polecenia z listy.' ;;
+                uk) _mt_out='Не пункт меню. Далі: введіть 51-53, 56, 0 назад, або ім'\''я команди зі списку.' ;;
+                id) _mt_out='Bukan pilihan menu. Berikutnya: masukkan 51-53, 56, 0 kembali, atau nama perintah yang tertera.' ;;
+                th) _mt_out='ไม่ใช่ตัวเลือกเมนู ขั้นถัดไป: ใส่ 51-53, 56, 0 กลับ หรือชื่อคำสั่งในรายการ' ;;
+                sv) _mt_out='Inte ett menyval. Nästa: ange 51-53, 56, 0 tillbaka, eller ett listat kommandonamn.' ;;
+                fa) _mt_out='گزینه منو نیست. بعد: 51-53، 56، 0 بازگشت، یا یک نام فرمان فهرست‌شده.' ;;
+                he) _mt_out='לא בחירת תפריט. הבא: 51-53, 56, 0 חזרה, או שם פקודה מהרשימה.' ;;
+                ro) _mt_out='Nu este o alegere de meniu. Apoi: introduceți 51-53, 56, 0 înapoi, sau un nume de comandă din listă.' ;;
+                cs) _mt_out='Není volba nabídky. Dál: zadejte 51-53, 56, 0 zpět, nebo název příkazu ze seznamu.' ;;
+                hu) _mt_out='Nem menüválasztás. Következő: 51-53, 56, 0 vissza, vagy egy felsorolt parancsnév.' ;;
+                *) _mt_out='Not a menu choice. Next: enter 51-53, 56, 0 back, or a listed command name.' ;;
+            esac
+            ;;
+        unknown_self)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='不是菜单选项。下一步：输入 62、63、67-69、0 返回，或列出的命令名。' ;;
+                zh-Hant) _mt_out='不是選單選項。下一步：輸入 62、63、67-69、0 返回，或列出的命令名稱。' ;;
+                es) _mt_out='No es una opción del menú. Siguiente: escriba 62, 63, 67-69, 0 volver, o un nombre de comando listado.' ;;
+                ar) _mt_out='ليس خيار قائمة. التالي: أدخل 62 أو 63 أو 67-69 أو 0 للرجوع، أو اسم أمر ظاهر.' ;;
+                fr) _mt_out='Pas un choix de menu. Ensuite : entrez 62, 63, 67-69, 0 retour, ou un nom de commande listé.' ;;
+                pt) _mt_out='Não é uma opção de menu. A seguir: digite 62, 63, 67-69, 0 voltar, ou um nome de comando listado.' ;;
+                ru) _mt_out='Не пункт меню. Дальше: введите 62, 63, 67-69, 0 назад, или имя команды из списка.' ;;
+                de) _mt_out='Keine Menüauswahl. Als Nächstes: 62, 63, 67-69, 0 zurück, oder einen gelisteten Befehlsnamen.' ;;
+                ja) _mt_out='メニューの選択ではありません。次：62、63、67-69、0 で戻る、または一覧のコマンド名。' ;;
+                ko) _mt_out='메뉴 선택이 아닙니다. 다음: 62, 63, 67-69, 0 뒤로, 또는 목록의 명령 이름.' ;;
+                nl) _mt_out='Geen menukeuze. Volgende: voer 62, 63, 67-69, 0 terug in, of een vermelde opdrachtnaam.' ;;
+                el) _mt_out='Δεν είναι επιλογή μενού. Επόμενο: 62, 63, 67-69, 0 πίσω, ή ένα όνομα εντολής από τη λίστα.' ;;
+                hi) _mt_out='मेनू विकल्प नहीं। आगे: 62, 63, 67-69, 0 वापस, या सूची का कमांड नाम।' ;;
+                bn) _mt_out='মেনু পছন্দ নয়। পরের ধাপ: 62, 63, 67-69, 0 ফিরে, বা তালিকার কমান্ডের নাম।' ;;
+                it) _mt_out='Non è una scelta di menu. Poi: inserisci 62, 63, 67-69, 0 indietro, o un nome di comando in elenco.' ;;
+                tr) _mt_out='Menü seçimi değil. Sonraki: 62, 63, 67-69, 0 geri, veya listelenen bir komut adı.' ;;
+                vi) _mt_out='Không phải mục menu. Tiếp: nhập 62, 63, 67-69, 0 quay lại, hoặc một tên lệnh trong danh sách.' ;;
+                pl) _mt_out='To nie jest wybór menu. Dalej: wpisz 62, 63, 67-69, 0 wstecz, albo nazwę polecenia z listy.' ;;
+                uk) _mt_out='Не пункт меню. Далі: введіть 62, 63, 67-69, 0 назад, або ім'\''я команди зі списку.' ;;
+                id) _mt_out='Bukan pilihan menu. Berikutnya: masukkan 62, 63, 67-69, 0 kembali, atau nama perintah yang tertera.' ;;
+                th) _mt_out='ไม่ใช่ตัวเลือกเมนู ขั้นถัดไป: ใส่ 62, 63, 67-69, 0 กลับ หรือชื่อคำสั่งในรายการ' ;;
+                sv) _mt_out='Inte ett menyval. Nästa: ange 62, 63, 67-69, 0 tillbaka, eller ett listat kommandonamn.' ;;
+                fa) _mt_out='گزینه منو نیست. بعد: 62، 63، 67-69، 0 بازگشت، یا یک نام فرمان فهرست‌شده.' ;;
+                he) _mt_out='לא בחירת תפריט. הבא: 62, 63, 67-69, 0 חזרה, או שם פקודה מהרשימה.' ;;
+                ro) _mt_out='Nu este o alegere de meniu. Apoi: introduceți 62, 63, 67-69, 0 înapoi, sau un nume de comandă din listă.' ;;
+                cs) _mt_out='Není volba nabídky. Dál: zadejte 62, 63, 67-69, 0 zpět, nebo název příkazu ze seznamu.' ;;
+                hu) _mt_out='Nem menüválasztás. Következő: 62, 63, 67-69, 0 vissza, vagy egy felsorolt parancsnév.' ;;
+                *) _mt_out='Not a menu choice. Next: enter 62, 63, 67-69, 0 back, or a listed command name.' ;;
+            esac
+            ;;
+        unknown_lang)
+            case "${_mt_lang}" in
+                zh-Hans) _mt_out='不是菜单选项。下一步：输入 71-98、0 返回，或列出的语言名。' ;;
+                zh-Hant) _mt_out='不是選單選項。下一步：輸入 71-98、0 返回，或列出的語言名稱。' ;;
+                es) _mt_out='No es una opción del menú. Siguiente: escriba 71-98, 0 volver, o un nombre de idioma listado.' ;;
+                ar) _mt_out='ليس خيار قائمة. التالي: أدخل 71-98 أو 0 للرجوع، أو اسم لغة ظاهر.' ;;
+                fr) _mt_out='Pas un choix de menu. Ensuite : entrez 71-98, 0 retour, ou un nom de langue listé.' ;;
+                pt) _mt_out='Não é uma opção de menu. A seguir: digite 71-98, 0 voltar, ou um nome de idioma listado.' ;;
+                ru) _mt_out='Не пункт меню. Дальше: введите 71-98, 0 назад, или имя языка из списка.' ;;
+                de) _mt_out='Keine Menüauswahl. Als Nächstes: 71-98, 0 zurück, oder einen gelisteten Sprachnamen.' ;;
+                ja) _mt_out='メニューの選択ではありません。次：71-98、0 で戻る、または一覧の言語名。' ;;
+                ko) _mt_out='메뉴 선택이 아닙니다. 다음: 71-98, 0 뒤로, 또는 목록의 언어 이름.' ;;
+                nl) _mt_out='Geen menukeuze. Volgende: voer 71-98, 0 terug in, of een vermelde taalnaam.' ;;
+                el) _mt_out='Δεν είναι επιλογή μενού. Επόμενο: 71-98, 0 πίσω, ή ένα όνομα γλώσσας από τη λίστα.' ;;
+                hi) _mt_out='मेनू विकल्प नहीं। आगे: 71-98, 0 वापस, या सूची का भाषा नाम।' ;;
+                bn) _mt_out='মেনু পছন্দ নয়। পরের ধাপ: 71-98, 0 ফিরে, বা তালিকার ভাষার নাম।' ;;
+                it) _mt_out='Non è una scelta di menu. Poi: inserisci 71-98, 0 indietro, o un nome di lingua in elenco.' ;;
+                tr) _mt_out='Menü seçimi değil. Sonraki: 71-98, 0 geri, veya listelenen bir dil adı.' ;;
+                vi) _mt_out='Không phải mục menu. Tiếp: nhập 71-98, 0 quay lại, hoặc một tên ngôn ngữ trong danh sách.' ;;
+                pl) _mt_out='To nie jest wybór menu. Dalej: wpisz 71-98, 0 wstecz, albo nazwę języka z listy.' ;;
+                uk) _mt_out='Не пункт меню. Далі: введіть 71-98, 0 назад, або ім'\''я мови зі списку.' ;;
+                id) _mt_out='Bukan pilihan menu. Berikutnya: masukkan 71-98, 0 kembali, atau nama bahasa yang tertera.' ;;
+                th) _mt_out='ไม่ใช่ตัวเลือกเมนู ขั้นถัดไป: ใส่ 71-98, 0 กลับ หรือชื่อภาษาในรายการ' ;;
+                sv) _mt_out='Inte ett menyval. Nästa: ange 71-98, 0 tillbaka, eller ett listat språknamn.' ;;
+                fa) _mt_out='گزینه منو نیست. بعد: 71-98، 0 بازگشت، یا یک نام زبان فهرست‌شده.' ;;
+                he) _mt_out='לא בחירת תפריט. הבא: 71-98, 0 חזרה, או שם שפה מהרשימה.' ;;
+                ro) _mt_out='Nu este o alegere de meniu. Apoi: introduceți 71-98, 0 înapoi, sau un nume de limbă din listă.' ;;
+                cs) _mt_out='Není volba nabídky. Dál: zadejte 71-98, 0 zpět, nebo název jazyka ze seznamu.' ;;
+                hu) _mt_out='Nem menüválasztás. Következő: 71-98, 0 vissza, vagy egy felsorolt nyelvnév.' ;;
+                *) _mt_out='Not a menu choice. Next: enter 71-98, 0 back, or a listed language name.' ;;
+            esac
+            ;;
+        *)
+            _mt_out="${_mt_key}"
+            ;;
+    esac
+    printf '%s' "${_mt_out}"
+    unset _mt_key _mt_extra _mt_lang _mt_out
+}
+
+# =============================================================================
+# app_lang_token_kind() - Front-board family for a pick
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# Numbers 1, 5, 6, 7, English family aliases, and the translated short names.
+# sudoers stays the English token in every language. Empty when not a family.
+# No input builtin.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-default-interaction.md
+# - requirement-shell-cli-language.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_lang_token_kind() {
+    _tk=${1-}
+    case "${_tk}" in
+        1|dns|DNS|dns-features|DNS-Features|"DNS Features")
+            printf '%s' "dns"
+            unset _tk
+            return 0
+            ;;
+        5|sudoers)
+            printf '%s' "sudoers"
+            unset _tk
+            return 0
+            ;;
+        6|self-management|self-managed|selfmanaged)
+            printf '%s' "self"
+            unset _tk
+            return 0
+            ;;
+        7|language)
+            printf '%s' "language"
+            unset _tk
+            return 0
+            ;;
+    esac
+    _tk_dns=$(app_menu_text cat_dns)
+    _tk_self=$(app_menu_text cat_self)
+    _tk_lang=$(app_menu_text cat_language)
+    if [ "${_tk}" = "${_tk_dns}" ]; then
+        printf '%s' "dns"
+    elif [ "${_tk}" = "${_tk_self}" ]; then
+        printf '%s' "self"
+    elif [ "${_tk}" = "${_tk_lang}" ]; then
+        printf '%s' "language"
+    else
+        printf '%s' ""
+    fi
+    unset _tk _tk_dns _tk_self _tk_lang
+}
+
+# =============================================================================
+# app_menu_is_back() - Submenu back token, including the translated word
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# 0, back, q, and the translated Back word. An empty line is not Back.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-default-interaction.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_menu_is_back() {
+    _ib=${1-}
+    case "${_ib}" in
+        0|back|Back|q|Q)
+            unset _ib
+            return 0
+            ;;
+    esac
+    _ib_word=$(app_menu_text back_word)
+    if [ -n "${_ib}" ] && [ "${_ib}" = "${_ib_word}" ]; then
+        unset _ib _ib_word
+        return 0
+    fi
+    unset _ib _ib_word
+    return 1
+}
+
+# =============================================================================
+# app_menu_is_exit_word() - Leave-the-program word, not the digit 9
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# 99, exit, quit, and the translated Exit word. Digit 9 is the front row only.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-default-interaction.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_menu_is_exit_word() {
+    _ie=${1-}
+    case "${_ie}" in
+        99|exit|quit|Exit|QUIT)
+            unset _ie
+            return 0
+            ;;
+    esac
+    _ie_word=$(app_menu_text exit_word)
+    if [ -n "${_ie}" ] && [ "${_ie}" = "${_ie_word}" ]; then
+        unset _ie _ie_word
+        return 0
+    fi
+    unset _ie _ie_word
+    return 1
+}
+
+# =============================================================================
+# app_default_print_language_menu() - Language board under 7
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# Rows 71-98. English is 71. Magyar is 98. No row 70. No row 99. Back is 0.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-language.md
+# - requirement-shell-cli-default-interaction.md
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_default_print_language_menu() {
+    : "${APP_NAME:=dns-cli}"
+    : "${JSON:=0}"
+    : "${QUIET:=0}"
+    out_info "$(util_app_ident) - $(app_menu_text cat_language)"
+        app_default_print_row 71 "English" "$(app_menu_text use_tpl "English")"
+        app_default_print_row 72 "简体中文" "$(app_menu_text use_tpl "简体中文")"
+        app_default_print_row 73 "繁體中文" "$(app_menu_text use_tpl "繁體中文")"
+        app_default_print_row 74 "Español" "$(app_menu_text use_tpl "Español")"
+        app_default_print_row 75 "العربية" "$(app_menu_text use_tpl "العربية")"
+        app_default_print_row 76 "Français" "$(app_menu_text use_tpl "Français")"
+        app_default_print_row 77 "Português" "$(app_menu_text use_tpl "Português")"
+        app_default_print_row 78 "Русский" "$(app_menu_text use_tpl "Русский")"
+        app_default_print_row 79 "Deutsch" "$(app_menu_text use_tpl "Deutsch")"
+        app_default_print_row 80 "日本語" "$(app_menu_text use_tpl "日本語")"
+        app_default_print_row 81 "한국어" "$(app_menu_text use_tpl "한국어")"
+        app_default_print_row 82 "Nederlands" "$(app_menu_text use_tpl "Nederlands")"
+        app_default_print_row 83 "Ελληνικά" "$(app_menu_text use_tpl "Ελληνικά")"
+        app_default_print_row 84 "हिन्दी" "$(app_menu_text use_tpl "हिन्दी")"
+        app_default_print_row 85 "বাংলা" "$(app_menu_text use_tpl "বাংলা")"
+        app_default_print_row 86 "Italiano" "$(app_menu_text use_tpl "Italiano")"
+        app_default_print_row 87 "Türkçe" "$(app_menu_text use_tpl "Türkçe")"
+        app_default_print_row 88 "Tiếng Việt" "$(app_menu_text use_tpl "Tiếng Việt")"
+        app_default_print_row 89 "Polski" "$(app_menu_text use_tpl "Polski")"
+        app_default_print_row 90 "Українська" "$(app_menu_text use_tpl "Українська")"
+        app_default_print_row 91 "Bahasa Indonesia" "$(app_menu_text use_tpl "Bahasa Indonesia")"
+        app_default_print_row 92 "ไทย" "$(app_menu_text use_tpl "ไทย")"
+        app_default_print_row 93 "Svenska" "$(app_menu_text use_tpl "Svenska")"
+        app_default_print_row 94 "فارسی" "$(app_menu_text use_tpl "فارسی")"
+        app_default_print_row 95 "עברית" "$(app_menu_text use_tpl "עברית")"
+        app_default_print_row 96 "Română" "$(app_menu_text use_tpl "Română")"
+        app_default_print_row 97 "Čeština" "$(app_menu_text use_tpl "Čeština")"
+        app_default_print_row 98 "Magyar" "$(app_menu_text use_tpl "Magyar")"
+    app_default_print_row 0 "$(app_menu_text back_word)"
+}
+
+# =============================================================================
+# app_default_language_loop() - Interactive language board
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# A saved pick returns 1 so the front board redisplays in that language.
+# 0 / back / q and the translated Back word return 1 and do not write.
+# An empty line stays on this board and does not write. EOF returns 0.
+#
+# ALIGNMENT:
+# - requirement-shell-cli-language.md
+# - requirement-shell-cli-default-interaction.md
+#
+# WARNING — do-not-capture-read (PP-A-22): this body contains read.
+# Call in the current shell. MUST NOT capture this function.
+#
+# Last updated: 2026-11-27
+# =============================================================================
+app_default_language_loop() {
+    : "${APP_NAME:=dns-cli}"
+    : "${_menu_json:=0}"
+    : "${_menu_quiet:=0}"
+
+    while true; do
+        JSON=0
+        QUIET=0
+        export JSON QUIET
+        app_default_print_language_menu
+        out_msg_n "$(app_menu_text line_prompt)"
+        _pick=""
+        if ! read -r _pick; then
+            JSON="${_menu_json}"
+            QUIET="${_menu_quiet}"
+            export JSON QUIET
+            return 0
+        fi
+        if app_menu_is_back "${_pick}"; then
+            JSON="${_menu_json}"
+            QUIET="${_menu_quiet}"
+            export JSON QUIET
+            unset _pick
+            return 1
+        fi
+        _code=$(app_lang_from_pick "${_pick}")
+        if [ -n "${_code}" ]; then
+            if app_lang_save "${_code}"; then
+                out_info "$(app_menu_text lang_saved)"
+            else
+                out_warn "$(app_menu_text lang_save_fail)"
+            fi
+            JSON="${_menu_json}"
+            QUIET="${_menu_quiet}"
+            export JSON QUIET
+            unset _pick _code
+            return 1
+        fi
+        unset _code
+        out_warn "$(app_menu_text unknown_lang)"
+    done
+}
+
+# =============================================================================
 # app_default_print_row() - One numbered menu line (verb + styled explain)
 # =============================================================================
 #
@@ -7462,14 +9319,15 @@ app_default_print_row() {
 # =============================================================================
 app_default_print_menu() {
     : "${APP_NAME:=dns-cli}"
-    : "${VERSION:=1.38.0}"
+    : "${VERSION:=1.39.0}"
     : "${SHORT_DESCRIPTION:=${APP_DESC:-Cloudflare DNS CLI (vault + IPv4 A records)}}"
     : "${SHORT_DESC:=${SHORT_DESCRIPTION}}"
     out_info "$(util_app_ident) - ${SHORT_DESC}"
-    app_default_print_row 1 "DNS Features" "Daily DNS work"
-    app_default_print_row 7 "sudoers" "Grant and drafts"
-    app_default_print_row 8 "self-management" "Self-install, uninstall, where-is-me"
-    app_default_print_row 9 "Exit"
+    app_default_print_row 1 "$(app_menu_text cat_dns)" "$(app_menu_text front_dns_long)"
+    app_default_print_row 5 "sudoers" "$(app_menu_text front_sudoers_long)"
+    app_default_print_row 6 "$(app_menu_text cat_self)" "$(app_menu_text front_self_long)"
+    app_default_print_row 7 "$(app_menu_text cat_language)" "$(app_menu_text front_language_long)"
+    app_default_print_row 9 "$(app_menu_text exit_word)"
 }
 
 # =============================================================================
@@ -7493,13 +9351,13 @@ app_default_print_selfmgmt_menu() {
     : "${JSON:=0}"
     : "${QUIET:=0}"
 
-    out_info "$(util_app_ident) - self-management (place, remove, locate)"
-    app_default_print_row 82 "version" "Show local version"
-    app_default_print_row 83 "about" "Show diagnostics (Type 0 + vault fields, no token)"
-    app_default_print_row 87 "self-install" "Place this CLI (copy this file; no download)"
-    app_default_print_row 88 "uninstall" "Remove managed binary (confirm or --force)"
-    app_default_print_row 89 "where-is-me" "Show running and install paths"
-    app_default_print_row 0 "Back"
+    out_info "$(util_app_ident) - $(app_menu_text self_board)"
+    app_default_print_row 62 "version" "$(app_menu_text self62)"
+    app_default_print_row 63 "about" "$(app_menu_text self63)"
+    app_default_print_row 67 "self-install" "$(app_menu_text self67)"
+    app_default_print_row 68 "uninstall" "$(app_menu_text self68)"
+    app_default_print_row 69 "where-is-me" "$(app_menu_text self69)"
+    app_default_print_row 0 "$(app_menu_text back_word)"
 }
 
 # =============================================================================
@@ -7520,19 +9378,19 @@ app_default_print_dns_menu() {
     : "${JSON:=0}"
     : "${QUIET:=0}"
 
-    out_info "$(util_app_ident) - DNS Features (daily DNS work)"
-    app_default_print_row 11 "vault" "Store or inspect Cloudflare vault"
-    app_default_print_row 12 "ip" "Show public IPv4 (no vault)"
-    app_default_print_row 13 "add" "Ensure one A record"
-    app_default_print_row 14 "update" "Update existing A record"
-    app_default_print_row 15 "remove" "Delete managed A record"
-    app_default_print_row 16 "status" "Show public IP and DNS A records"
-    app_default_print_row 17 "submit" "Queue a DNS request JSON file"
-    app_default_print_row 18 "approve" "Apply a waiting DNS request"
-    app_default_print_row 19 "reject" "Decline a waiting DNS request"
-    app_default_print_row 101 "interactive" "Review waiting DNS requests one by one"
-    app_default_print_row 102 "records" "List live A records, then add, update, remove, or test the API"
-    app_default_print_row 0 "Back"
+    out_info "$(util_app_ident) - $(app_menu_text dns_board)"
+    app_default_print_row 11 "vault" "$(app_menu_text dns11)"
+    app_default_print_row 12 "ip" "$(app_menu_text dns12)"
+    app_default_print_row 13 "add" "$(app_menu_text dns13)"
+    app_default_print_row 14 "update" "$(app_menu_text dns14)"
+    app_default_print_row 15 "remove" "$(app_menu_text dns15)"
+    app_default_print_row 16 "status" "$(app_menu_text dns16)"
+    app_default_print_row 17 "submit" "$(app_menu_text dns17)"
+    app_default_print_row 18 "approve" "$(app_menu_text dns18)"
+    app_default_print_row 19 "reject" "$(app_menu_text dns19)"
+    app_default_print_row 101 "interactive" "$(app_menu_text dns101)"
+    app_default_print_row 102 "records" "$(app_menu_text dns102)"
+    app_default_print_row 0 "$(app_menu_text back_word)"
 }
 
 # =============================================================================
@@ -7552,12 +9410,12 @@ app_default_print_sudoers_menu() {
     : "${JSON:=0}"
     : "${QUIET:=0}"
 
-    out_info "$(util_app_ident) - sudoers (grant and drafts)"
-    app_default_print_row 71 "generate-sudoer-request" "Write a local JSON grant you can review"
-    app_default_print_row 72 "submit-sudoer-request" "Queue a type-2-switch grant as this login"
-    app_default_print_row 73 "print-sudoers" "Print the sudoer file (does not install dest)"
-    app_default_print_row 76 "remove-lpu" "Remove Linux user dns-adm"
-    app_default_print_row 0 "Back"
+    out_info "$(util_app_ident) - $(app_menu_text sudoers_board)"
+    app_default_print_row 51 "generate-sudoer-request" "$(app_menu_text sudo51)"
+    app_default_print_row 52 "submit-sudoer-request" "$(app_menu_text sudo52)"
+    app_default_print_row 53 "print-sudoers" "$(app_menu_text sudo53)"
+    app_default_print_row 56 "remove-lpu" "$(app_menu_text sudo56)"
+    app_default_print_row 0 "$(app_menu_text back_word)"
 }
 
 # =============================================================================
@@ -7722,16 +9580,16 @@ app_default_run_sudoers_pick() {
     _pick="${1:-}"
 
     case "${_pick}" in
-        71|generate-sudoer-request)
+        51|generate-sudoer-request)
             lpu_generate_sudoer_request "${CF_POS2:-}"
             ;;
-        72|submit-sudoer-request)
+        52|submit-sudoer-request)
             lpu_submit_sudoer_request "${CF_POS2:-}"
             ;;
-        73|print-sudoers)
+        53|print-sudoers)
             lpu_print_sudoers
             ;;
-        76|remove-lpu)
+        56|remove-lpu)
             lpu_remove
             ;;
         *)
@@ -7768,26 +9626,24 @@ app_default_sudoers_loop() {
         QUIET=0
         export JSON QUIET
         app_default_print_sudoers_menu
-        out_msg_n "Choice: "
+        out_msg_n "$(app_menu_text line_prompt)"
         _pick=""
         if ! read -r _pick; then
             return 0
         fi
-        case "${_pick}" in
-            0|back|Back|q|Q)
-                return 1
-                ;;
-            99|exit|quit|Exit|QUIT)
-                return 0
-                ;;
-        esac
+        if app_menu_is_back "${_pick}"; then
+            return 1
+        fi
+        if app_menu_is_exit_word "${_pick}"; then
+            return 0
+        fi
         JSON="${_menu_json}"
         QUIET="${_menu_quiet}"
         export JSON QUIET
         if app_default_run_sudoers_pick "${_pick}"; then
             return 1
         fi
-        out_warn "Not a menu choice. Next: enter 71-73, 76, 0 back, or a listed command name."
+        out_warn "$(app_menu_text unknown_sudoers)"
     done
 }
 
@@ -7809,19 +9665,19 @@ app_default_run_selfmgmt_pick() {
     _pick="${1:-}"
 
     case "${_pick}" in
-        87|self-install|install)
+        67|self-install|install)
             inst_self_install
             ;;
-        88|uninstall)
+        68|uninstall)
             inst_local_uninstall
             ;;
-        89|where-is-me)
+        69|where-is-me)
             app_where_is_me
             ;;
-        82|version)
+        62|version)
             app_version
             ;;
-        83|about)
+        63|about)
             app_about
             ;;
         *)
@@ -7859,26 +9715,24 @@ app_default_selfmgmt_loop() {
         QUIET=0
         export JSON QUIET
         app_default_print_selfmgmt_menu
-        out_msg_n "Choice: "
+        out_msg_n "$(app_menu_text line_prompt)"
         _pick=""
         if ! read -r _pick; then
             return 0
         fi
-        case "${_pick}" in
-            0|back|Back|q|Q)
-                return 1
-                ;;
-            99|exit|quit|Exit|QUIT)
-                return 0
-                ;;
-        esac
+        if app_menu_is_back "${_pick}"; then
+            return 1
+        fi
+        if app_menu_is_exit_word "${_pick}"; then
+            return 0
+        fi
         JSON="${_menu_json}"
         QUIET="${_menu_quiet}"
         export JSON QUIET
         if app_default_run_selfmgmt_pick "${_pick}"; then
             return 1
         fi
-        out_warn "Not a menu choice. Next: enter 82, 83, 87-89, 0 back, or a listed command name."
+        out_warn "$(app_menu_text unknown_self)"
     done
 }
 
@@ -7909,26 +9763,24 @@ app_default_dns_loop() {
         QUIET=0
         export JSON QUIET
         app_default_print_dns_menu
-        out_msg_n "Choice: "
+        out_msg_n "$(app_menu_text line_prompt)"
         _pick=""
         if ! read -r _pick; then
             return 0
         fi
-        case "${_pick}" in
-            0|back|Back|q|Q)
-                return 1
-                ;;
-            99|exit|quit|Exit|QUIT)
-                return 0
-                ;;
-        esac
+        if app_menu_is_back "${_pick}"; then
+            return 1
+        fi
+        if app_menu_is_exit_word "${_pick}"; then
+            return 0
+        fi
         JSON="${_menu_json}"
         QUIET="${_menu_quiet}"
         export JSON QUIET
         if app_default_run_dns_pick "${_pick}"; then
             return 1
         fi
-        out_warn "Not a menu choice. Next: enter 11-19, 101-102, 0 back, or a listed command name."
+        out_warn "$(app_menu_text unknown_dns)"
     done
 }
 
@@ -7974,7 +9826,7 @@ app_default() {
     export JSON QUIET
     while true; do
         app_default_print_menu
-        out_msg_n "Choice: "
+        out_msg_n "$(app_menu_text line_prompt)"
         _pick=""
         if ! read -r _pick; then
             JSON="${_menu_json}"
@@ -7982,14 +9834,15 @@ app_default() {
             export JSON QUIET
             return 0
         fi
-        case "${_pick}" in
-            9|99|exit|quit|Exit|QUIT)
-                JSON="${_menu_json}"
-                QUIET="${_menu_quiet}"
-                export JSON QUIET
-                return 0
-                ;;
-            1|dns|DNS|dns-features|DNS-Features|"DNS Features")
+        if [ "${_pick}" = "9" ] || app_menu_is_exit_word "${_pick}"; then
+            JSON="${_menu_json}"
+            QUIET="${_menu_quiet}"
+            export JSON QUIET
+            return 0
+        fi
+        _kind=$(app_lang_token_kind "${_pick}")
+        case "${_kind}" in
+            dns)
                 JSON="${_menu_json}"
                 QUIET="${_menu_quiet}"
                 export JSON QUIET
@@ -7997,14 +9850,16 @@ app_default() {
                     JSON="${_menu_json}"
                     QUIET="${_menu_quiet}"
                     export JSON QUIET
+                    unset _kind
                     return 0
                 fi
                 JSON=0
                 QUIET=0
                 export JSON QUIET
+                unset _kind
                 continue
                 ;;
-            7|sudoers)
+            sudoers)
                 JSON="${_menu_json}"
                 QUIET="${_menu_quiet}"
                 export JSON QUIET
@@ -8012,14 +9867,16 @@ app_default() {
                     JSON="${_menu_json}"
                     QUIET="${_menu_quiet}"
                     export JSON QUIET
+                    unset _kind
                     return 0
                 fi
                 JSON=0
                 QUIET=0
                 export JSON QUIET
+                unset _kind
                 continue
                 ;;
-            8|self-management|self-managed|selfmanaged)
+            self)
                 JSON="${_menu_json}"
                 QUIET="${_menu_quiet}"
                 export JSON QUIET
@@ -8027,14 +9884,34 @@ app_default() {
                     JSON="${_menu_json}"
                     QUIET="${_menu_quiet}"
                     export JSON QUIET
+                    unset _kind
                     return 0
                 fi
                 JSON=0
                 QUIET=0
                 export JSON QUIET
+                unset _kind
+                continue
+                ;;
+            language)
+                JSON="${_menu_json}"
+                QUIET="${_menu_quiet}"
+                export JSON QUIET
+                if app_default_language_loop; then
+                    JSON="${_menu_json}"
+                    QUIET="${_menu_quiet}"
+                    export JSON QUIET
+                    unset _kind
+                    return 0
+                fi
+                JSON=0
+                QUIET=0
+                export JSON QUIET
+                unset _kind
                 continue
                 ;;
         esac
+        unset _kind
         JSON="${_menu_json}"
         QUIET="${_menu_quiet}"
         export JSON QUIET
@@ -8047,7 +9924,7 @@ app_default() {
         JSON=0
         QUIET=0
         export JSON QUIET
-        out_warn "Not a menu choice. Next: enter 1, 7, 8, 9 to leave, or a listed command name."
+        out_warn "$(app_menu_text unknown_front)"
     done
 }
 
@@ -8071,7 +9948,7 @@ app_help() {
     out_info "${APP_NAME} — ${SHORT_DESCRIPTION}"
     out_plain "${DESCRIPTION}"
     out_empty_line
-    out_info "Usage:"
+    out_info "$(app_menu_text help_usage)"
     out_plain "  ${APP_NAME} [command] [options]"
     out_empty_line
     out_info "Lifecycle (Type 0 — local self-managed):"
@@ -8084,8 +9961,9 @@ app_help() {
     out_plain "  about                Show diagnostics (Type 0 + vault fields, no token)"
     out_plain "  help                 Show this help"
     out_plain "  menu                 Numbered list: 1 DNS Features (11-19, 101-102),"
-    out_plain "                       7 sudoers (71-73, 76), 8 self-management"
-    out_plain "                       (82, 83, 87-89). Submenu back is 0. Alias: main."
+    out_plain "                       5 sudoers (51-53, 56), 6 self-management"
+    out_plain "                       (62, 63, 67-69), 7 language (71-98)."
+    out_plain "                       Submenu back is 0. Alias: main."
     out_plain "                       Family rows are not typed commands."
     out_plain "                       At a TTY, no arguments opens this list"
     out_plain "  print-sudoers [PATH] Print sudoer file (Table A text; does not install dest)"
@@ -8130,6 +10008,8 @@ app_help() {
     out_info "Unit test (local test folder; Type 0 — test-purpose):"
     out_plain "  test-json-format [--file PATH]  Per-row dest JSON-format fence (stdin xor --file; no queue)"
     out_plain "  fence-test            Dest fence list against a local JSON file (no sudo; does not queue)"
+    out_plain "  --uname-s WORD       Test-purpose host line for uname -s (this run only)"
+    out_plain "  --uname-a WORD       Test-purpose host line for uname -a (this run only)"
     out_empty_line
     out_info "Global Options:"
     out_plain "  --quiet, -q          Suppress info/success (errors still shown)"
@@ -8137,6 +10017,8 @@ app_help() {
     out_plain "  --force              Force reinstall / skip confirm / collapse multi-A"
     out_plain "  --global             Install to GLOBAL_BIN"
     out_plain "  --debug              Debug diagnostics on stderr"
+    out_plain "  --uname-s WORD       Test-purpose host line for uname -s (this run only)"
+    out_plain "  --uname-a WORD       Test-purpose host line for uname -a (this run only)"
     out_plain "  --ip V4              Override ipinfo lookup"
     out_plain "  --subdomain LABEL    Host-label or @ (apex)"
     out_plain "  --mode MODE          non-round-robin (default) or round-robin"
@@ -8254,11 +10136,57 @@ app_main() {
     CF_POS5=""
     CF_POSN=0
 
+    # Test-purpose host overlays. Before storage so cache kind sees -s.
+    # WORD is the next field. Last occurrence wins. Missing, empty, or
+    # dash-leading dies. Notice --json first so that die is JSON-shaped.
+    # The operand is data. It is not a command token.
+    # This walk plus the flag loop below are the one parse of these switches.
+    _uu_saw_json=0
+    for _uu_a in "$@"; do
+        if [ "${_uu_a}" = "--json" ]; then
+            _uu_saw_json=1
+        fi
+    done
+    if [ "${_uu_saw_json}" -eq 1 ]; then
+        JSON=1
+        QUIET=1
+    fi
+    unset _uu_saw_json
+    _uu_expect=""
+    for _uu_a in "$@"; do
+        if [ -n "${_uu_expect}" ]; then
+            case "${_uu_a}" in
+                ""|-*)
+                    out_die "${_uu_expect} needs one host line that does not start with -. Next: pass that line as the next field."
+                    ;;
+            esac
+            if [ "${_uu_expect}" = "--uname-s" ]; then
+                DNS_CLI_UNAME_S="${_uu_a}"
+                export DNS_CLI_UNAME_S
+            else
+                DNS_CLI_UNAME_A="${_uu_a}"
+                export DNS_CLI_UNAME_A
+            fi
+            _uu_expect=""
+            continue
+        fi
+        case "${_uu_a}" in
+            --uname-s|--uname-a) _uu_expect="${_uu_a}" ;;
+        esac
+    done
+    if [ -n "${_uu_expect}" ]; then
+        out_die "${_uu_expect} needs one host line that does not start with -. Next: pass that line as the next field."
+    fi
+    unset _uu_a _uu_expect
+
     EFFECTIVE_STORAGE_DIR=$(util_resolve_storage)
     STORAGE_DIR=$(util_fallback_cache_dir)
     util_ensure_persistent_storage
     export EFFECTIVE_STORAGE_DIR STORAGE_DIR PERSISTENT_STORAGE_DIR
     export TMPDIR="${EFFECTIVE_STORAGE_DIR}"
+
+    # One language for this process. Do not call again after a menu pick.
+    app_lang_load
 
     # Interactive capability SSOT — measure once in main (no-retest-tty).
     # Honor TTY=1 already set (tests); otherwise [ -t outside helpers.
@@ -8280,8 +10208,30 @@ app_main() {
 
     lpu_type2_save_argv "$@"
 
+    _saw_non_uname=0
     while [ $# -gt 0 ]; do
         case "$1" in
+            --uname-s|--uname-a)
+                if [ $# -lt 2 ]; then
+                    out_die "$1 needs one host line that does not start with -. Next: pass that line as the next field."
+                fi
+                case "$2" in
+                    ""|-*)
+                        out_die "$1 needs one host line that does not start with -. Next: pass that line as the next field."
+                        ;;
+                esac
+                if [ "$1" = "--uname-s" ]; then
+                    DNS_CLI_UNAME_S="$2"
+                    export DNS_CLI_UNAME_S
+                else
+                    DNS_CLI_UNAME_A="$2"
+                    export DNS_CLI_UNAME_A
+                fi
+                shift
+                ;;
+            *)
+                _saw_non_uname=1
+                case "$1" in
             --quiet|-q) QUIET=1 ;;
             --json)     JSON=1; QUIET=1 ;;
             --debug)    DEBUG=1 ;;
@@ -8353,9 +10303,20 @@ app_main() {
                         ;;
                 esac
                 ;;
+                esac
+                ;;
         esac
         shift
     done
+
+    if [ -z "${CF_POS1}" ] && [ "${_saw_non_uname}" -eq 0 ]; then
+        if [ "${TTY}" -eq 1 ]; then
+            app_default
+        else
+            app_help
+        fi
+        return 0
+    fi
 
     COMMAND="${CF_POS1:-help}"
 

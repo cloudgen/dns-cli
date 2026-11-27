@@ -151,6 +151,11 @@ ci_isolated_env() {
     CI_USER_BIN="${CI_HOME}/.local/bin"
     CI_GLOBAL_BIN="${CI_HOME}/.global-bin"
     mkdir -p "${CI_USER_BIN}" "${CI_GLOBAL_BIN}"
+    # Remember the operator home so cleanup can rm the temp tree after HOME
+    # no longer points at it (a home-path guard refuses rm of the login home).
+    if [ -z "${CI_HOME_ORIG+x}" ]; then
+        CI_HOME_ORIG="${HOME-}"
+    fi
     export HOME="${CI_HOME}"
     export USER_BIN="${CI_USER_BIN}"
     export GLOBAL_BIN="${CI_GLOBAL_BIN}"
@@ -161,10 +166,16 @@ ci_isolated_env() {
 
 ci_cleanup_env() {
     if [ -n "${CI_HOME:-}" ] && [ -d "${CI_HOME}" ]; then
-        rm -rf "${CI_HOME}"
+        _gone="${CI_HOME}"
         CI_HOME=
         CI_USER_BIN=
         CI_GLOBAL_BIN=
+        if [ -n "${CI_HOME_ORIG+x}" ]; then
+            HOME="${CI_HOME_ORIG}"
+            export HOME
+        fi
+        rm -rf "${_gone}"
+        unset _gone
     fi
     unset GLOBAL_BIN 2>/dev/null || true
 }
@@ -181,6 +192,9 @@ ci_vault_env() {
     CI_HOME=$(mktemp -d "${CI_VAULT_ROOT}/home.XXXXXX")
     CI_USER_BIN="${CI_HOME}/.local/bin"
     mkdir -p "${CI_USER_BIN}"
+    if [ -z "${CI_HOME_ORIG+x}" ]; then
+        CI_HOME_ORIG="${HOME-}"
+    fi
     export HOME="${CI_HOME}"
     export USER_BIN="${CI_USER_BIN}"
     unset XDG_CONFIG_HOME 2>/dev/null || true
@@ -200,8 +214,14 @@ ci_vault_env() {
 
 ci_vault_cleanup() {
     if [ -n "${CI_HOME:-}" ] && [ -d "${CI_HOME}" ]; then
-        rm -rf "${CI_HOME}"
+        _gone="${CI_HOME}"
         CI_HOME=
+        if [ -n "${CI_HOME_ORIG+x}" ]; then
+            HOME="${CI_HOME_ORIG}"
+            export HOME
+        fi
+        rm -rf "${_gone}"
+        unset _gone
     fi
     unset CF_VAULT_DIR 2>/dev/null || true
 }

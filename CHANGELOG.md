@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.39.0] - 2026-11-27
+
+### Added
+
+- **Display language.** Front row **7** opens rows **71–98**. English is **71**. Magyar is **98**. Finnish is not a code. The choice is one line in `${HOME}/.local/dns-cli/language`, mode `0600`. `DNS_CLI_LANG` wins for that run and does not write the file. Human help starts with `Usage:` (Simplified Chinese `用法:`). Human about uses `About / Diagnostics` (Simplified Chinese `关于 / 诊断`). `language` is not a typed command. Law `requirement-shell-cli-language` **1.0.1**. Suite **TP-LANG**.
+- **README boards.** Pictures of the front board, DNS Features, sudoers, self-management, the language board, and the Simplified Chinese front board, captured from this ship unit.
+
+### Changed
+
+- **Main menu numbers.** The top list is **1 DNS Features**, **5 sudoers**, **6 self-management**, **7 language**, and **9** Exit. Sudoers children are **51** generate-sudoer-request, **52** submit-sudoer-request, **53** print-sudoers, and **56** remove-lpu. Self-management children are **62** version, **63** about, **67** self-install, **68** uninstall, and **69** where-is-me. Front **8** is not a row. Side lists still use **0** Back and have no Exit row. Law `requirement-shell-cli-default-interaction` **1.11.0**. Suite **TP-CLI-18** · **TP-CLI-20** · **TP-CLI-24**.
+- **Host line.** `util_uname` is the only product read of a uname result. `--uname-s WORD` and `--uname-a WORD` inject that line for one run. The operand is data. A missing operand dies with `Next:`. `--uname-s` with no verb is still empty argv (a keyboard shows the menu; a script shows help). `--json`, `--debug`, and `--quiet` with no verb stay help. `DNS_CLI_CACHE_HOST` still wins over `--uname-s`. Law `requirement-shell-script-coding` **1.3.0** and `requirement-shell-cli-storage` **1.8.0**. Suite **TP-UNAME**.
+- **Tests.** One subject is one script. `sh tests/run.sh menu` runs that subject alone. The runner pins `DNS_CLI_LANG=en`. Ship unit **`VERSION="1.39.0"`**.
+- **Review record.** Living plan and lessons name this menu. Language law terminology is **1.0.1**. Report `reviews/reports/2026-11-27-review-menu-language-uname.md`. Checklist **CL-CLI-DEFAULT-INTERACTION** for this ship unit.
+
 ## [1.38.0] - 2026-09-30
 
 ### Added

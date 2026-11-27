@@ -1,6 +1,6 @@
 # dns-cli - Cloudflare DNS CLI (local self-managed)
 
-![Version](https://img.shields.io/badge/Version-1.38.0-blue?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.39.0-blue?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 [![CIAO](https://img.shields.io/badge/Philosophy-CIAO%20(Caution%20%E2%80%A2%20Intentional%20%E2%80%A2%20Anti--fragile%20%E2%80%A2%20Over--engineered)-purple.svg)](https://github.com/cloudgen/ciao)
 [![Stars](https://img.shields.io/github/stars/cloudgen/dns-cli?style=flat-square)](https://github.com/cloudgen/dns-cli)
@@ -11,7 +11,7 @@
 |-----|--------------|----------|
 | Install the program, store a token, add or update an A record, drop a DNS request file | Dedicated account **dns-adm** reviews waiting files after `sudo dns-cli setup` | An online `curl\|sh` download; IPv6; putting the token on the command line |
 
-At a keyboard, typing only `dns-cli` opens a numbered list: **1 DNS Features** (vault, ip, add, …), **7 sudoers** (grant and drafts), and **8 self-management** (self-install, uninstall, where-is-me). In a script it prints help. Those family names are not commands you type after the program name. `self-install` copies **this file** (no download); it does **not** create Linux user `dns-adm`. Next: `sudo dns-cli setup`.
+At a keyboard, typing only `dns-cli` opens a numbered list: **1 DNS Features** (vault, ip, add, …), **5 sudoers** (grant and drafts), **6 self-management** (self-install, uninstall, where-is-me), and **7 language** (display language, rows **71–98**). In a script it prints help. Those family names are not commands you type after the program name. `self-install` copies **this file** (no download); it does **not** create Linux user `dns-adm`. Next: `sudo dns-cli setup`.
 
 Install **location** is still **both**:
 
@@ -26,7 +26,7 @@ The Cloudflare API token stays in a **0600 file inside the vault**. It is never 
 
 - **Self-management**: `self-install` (alias `install`), `uninstall`, `where-is-me`, `version`, `about`, `help`
 - **No arguments**: at a keyboard, the numbered main menu; in a script, help (does not install, submit, or mutate DNS)
-- **Numbered main menu**: `dns-cli` (keyboard, no args) or `dns-cli menu` (alias `main`); top list is **1 DNS Features**, **7 sudoers**, **8 self-management**; **102** `records` lists live A records by number, then add, update, remove, or test the API; a finished command returns to that top list; header **dns-cli**(*version*) - short description; row explain text is light gray italics; a wrong number reprints **that same list** so you can pick again
+- **Numbered main menu**: `dns-cli` (keyboard, no args) or `dns-cli menu` (alias `main`); top list is **1 DNS Features**, **5 sudoers**, **6 self-management**, **7 language**; **102** `records` lists live A records by number, then add, update, remove, or test the API; a finished command returns to that top list; header **dns-cli**(*version*) - short description; row explain text is light gray italics; a wrong number reprints **that same list** so you can pick again
 - **Managed binary dest mode**: local **0700** (this login); global **0755** (every user can run the shell ship unit)
 - **Fail-closed**: unknown commands (including trimmed parent verbs) exit non-zero
 - **Public IPv4 QA**: `ip` shows the same ipinfo lookup used by `add` / `update` / `status` (no vault)
@@ -70,40 +70,45 @@ This product is **local-only** for its install channel (no default `SCRIPT_URL` 
 sudo dns-cli setup
 ```
 
-**Main menu** (`dns-cli` or `dns-cli menu` at a real terminal; `9` leaves). Pick **1** / **DNS Features** for daily DNS work (**11–19**, **101**, and **102**; `0` back). **102** `records` lists the live A records by number, then add, update, remove, or test the API. Pick **7** / **sudoers** for grant and drafts (**71–73** and **76**; `0` back). Pick **8** / **self-management** to place, remove, or locate this program (**82**, **83**, **87–89**; `0` back). Side lists have no Exit row. After a listed command finishes you are back on this top list. A number that is not on the list prints **that same list** again. Off-TTY these commands print help. Family names are not typed CLI commands.
+**Main menu** (`dns-cli` or `dns-cli menu` at a real terminal; `9` leaves). Pick **1** / **DNS Features** for daily DNS work (**11–19**, **101**, and **102**; `0` back). **102** `records` lists the live A records by number, then add, update, remove, or test the API. Pick **5** / **sudoers** for grant and drafts (**51–53** and **56**; `0` back). Pick **6** / **self-management** to place, remove, or locate this program (**62**, **63**, **67–69**; `0` back). Pick **7** / **language** for the display language (**71** English through **98** Magyar; `0` back). Side lists have no Exit row. After a listed command finishes you are back on this top list. A number that is not on the list prints **that same list** again. Off-TTY these commands print help. Family names are not typed CLI commands.
 
 ```text
-[INFO] **dns-cli**(*1.38.0*) - Cloudflare DNS CLI (vault + IPv4 A records)
-1. DNS Features: *Daily DNS work*
-7. sudoers: *Grant and drafts*
-8. self-management: *Self-install, uninstall, where-is-me*
+[INFO] **dns-cli**(*1.39.0*) - Cloudflare DNS CLI (vault + IPv4 A records)
+1. **DNS Features**: *Daily DNS work*
+5. **sudoers**: *Grant and drafts*
+6. **self-management**: *Self-install, uninstall, where-is-me*
+7. **language**: *display language for this menu*
 9. Exit
 Choice: 
 ```
 
+![Front board](screenshots/front-posix.png)
+
 Pick **1** — DNS Features (all daily DNS verbs):
 
 ```text
-[INFO] **dns-cli**(*1.38.0*) - DNS Features (daily DNS work)
-11. vault: *Store or inspect Cloudflare vault*
-12. ip: *Show public IPv4 (no vault)*
-13. add: *Ensure one A record*
-14. update: *Update existing A record*
-15. remove: *Delete managed A record*
-16. status: *Show public IP and DNS A records*
-17. submit: *Queue a DNS request JSON file*
-18. approve: *Apply a waiting DNS request*
-19. reject: *Decline a waiting DNS request*
-101. interactive: *Review waiting DNS requests one by one*
-102. records: *List live A records, then add, update, remove, or test the API*
+[INFO] **dns-cli**(*1.39.0*) - DNS Features (daily DNS work)
+11. **vault**: *Store or inspect Cloudflare vault*
+12. **ip**: *Show public IPv4 (no vault)*
+13. **add**: *Ensure one A record*
+14. **update**: *Update existing A record*
+15. **remove**: *Delete managed A record*
+16. **status**: *Show public IP and DNS A records*
+17. **submit**: *Queue a DNS request JSON file*
+18. **approve**: *Apply a waiting DNS request*
+19. **reject**: *Decline a waiting DNS request*
+101. **interactive**: *Review waiting DNS requests one by one*
+102. **records**: *List live A records, then add, update, remove, or test the API*
 0. Back
 Choice: 
 ```
 
+![DNS Features board](screenshots/dns.png)
+
 Pick **102** — live A records (row numbers are the records; `0` returns to the top list):
 
 ```text
-[INFO] **dns-cli**(*1.38.0*) - live A records (example.com)
+[INFO] **dns-cli**(*1.39.0*) - live A records (example.com)
 1. home.example.com: 203.0.113.10
 2. www.example.com: (no A record)
 test-api  Prove the zone token (create then delete a temporary A record)
@@ -113,30 +118,86 @@ Choice:
 
 Pick a row, then `add`, `update`, or `remove`. `status` still only reports one name and does not change DNS.
 
-Pick **7** — sudoers (all grant/draft/LPU verbs):
+Pick **5** — sudoers (all grant/draft/LPU verbs):
 
 ```text
-[INFO] **dns-cli**(*1.38.0*) - sudoers (grant and drafts)
-71. generate-sudoer-request: *Write a local JSON grant you can review*
-72. submit-sudoer-request: *Queue a type-2-switch grant as this login*
-73. print-sudoers: *Print the sudoer file (does not install dest)*
-76. remove-lpu: *Remove Linux user dns-adm*
+[INFO] **dns-cli**(*1.39.0*) - sudoers (grant and drafts)
+51. **generate-sudoer-request**: *Write a local JSON grant you can review*
+52. **submit-sudoer-request**: *Queue a type-2-switch grant as this login*
+53. **print-sudoers**: *Print the sudoer file (does not install dest)*
+56. **remove-lpu**: *Remove Linux user dns-adm*
 0. Back
 Choice: 
 ```
 
-Pick **8** — self-management (local lifecycle; no online update channel):
+![Sudoers board](screenshots/sudoers.png)
+
+Pick **6** — self-management (local lifecycle; no online update channel):
 
 ```text
-[INFO] **dns-cli**(*1.38.0*) - self-management (place, remove, locate)
-82. version: *Show local version*
-83. about: *Show diagnostics (Type 0 + vault fields, no token)*
-87. self-install: *Place this CLI (copy this file; no download)*
-88. uninstall: *Remove managed binary (confirm or --force)*
-89. where-is-me: *Show running and install paths*
+[INFO] **dns-cli**(*1.39.0*) - self-management (place, remove, locate)
+62. **version**: *Show local version*
+63. **about**: *Show diagnostics (Type 0 + vault fields, no token)*
+67. **self-install**: *Place this CLI (copy this file; no download)*
+68. **uninstall**: *Remove managed binary (confirm or --force)*
+69. **where-is-me**: *Show running and install paths*
 0. Back
 Choice: 
 ```
+
+![Self-management board](screenshots/self-management.png)
+
+Pick **7** — language (rows **71–98**; English first, Magyar last). The board below is the live list:
+
+```text
+[INFO] **dns-cli**(*1.39.0*) - language
+71. **English**: *use English for this menu*
+72. **简体中文**: *use 简体中文 for this menu*
+73. **繁體中文**: *use 繁體中文 for this menu*
+74. **Español**: *use Español for this menu*
+75. **العربية**: *use العربية for this menu*
+76. **Français**: *use Français for this menu*
+77. **Português**: *use Português for this menu*
+78. **Русский**: *use Русский for this menu*
+79. **Deutsch**: *use Deutsch for this menu*
+80. **日本語**: *use 日本語 for this menu*
+81. **한국어**: *use 한국어 for this menu*
+82. **Nederlands**: *use Nederlands for this menu*
+83. **Ελληνικά**: *use Ελληνικά for this menu*
+84. **हिन्दी**: *use हिन्दी for this menu*
+85. **বাংলা**: *use বাংলা for this menu*
+86. **Italiano**: *use Italiano for this menu*
+87. **Türkçe**: *use Türkçe for this menu*
+88. **Tiếng Việt**: *use Tiếng Việt for this menu*
+89. **Polski**: *use Polski for this menu*
+90. **Українська**: *use Українська for this menu*
+91. **Bahasa Indonesia**: *use Bahasa Indonesia for this menu*
+92. **ไทย**: *use ไทย for this menu*
+93. **Svenska**: *use Svenska for this menu*
+94. **فارسی**: *use فارسی for this menu*
+95. **עברית**: *use עברית for this menu*
+96. **Română**: *use Română for this menu*
+97. **Čeština**: *use Čeština for this menu*
+98. **Magyar**: *use Magyar for this menu*
+0. Back
+Choice: 
+```
+
+![Language board](screenshots/language.png)
+
+After **72**, the front board comes back in Simplified Chinese. Command names you type stay English. **sudoers** stays the English token.
+
+```text
+[INFO] **dns-cli**(*1.39.0*) - Cloudflare DNS CLI (vault + IPv4 A records)
+1. **DNS 功能**: *日常 DNS 工作*
+5. **sudoers**: *授权与草稿*
+6. **自我管理**: *自行安装、卸载、我在何处*
+7. **语言**: *这个菜单的显示语言*
+9. 退出
+选择: 
+```
+
+![Front board in Simplified Chinese](screenshots/front-zh-Hans.png)
 
 **Source repository:** [cloudgen/dns-cli](https://github.com/cloudgen/dns-cli)  
 Config identity: `REPO_USER=cloudgen`, `REPO_NAME=dns-cli` (override with env if needed; does not enable online install while `SCRIPT_URL` is empty).
@@ -446,6 +507,7 @@ MIT License — see [`LICENSE.md`](./LICENSE.md).
 
 ## Last Update
 
+2026-11-27 — version **1.39.0** (front **1** / **5** / **6** / **7** / **9**; language **71–98**; `util_uname` and `--uname-s` / `--uname-a`). README boards captured from this ship unit.
 2026-09-30 — version **1.38.0** (`records` lists live A records by number, then add, update, remove, or test the API; menu **102**).
 2026-09-30 — version **1.37.0** (main-menu children keep the parent number: DNS **11–19** and **101**, sudoers **71–73** and **76**, self-management **82** / **83** / **87–89**; submenu back is **0**).
 2026-09-30 — version **1.36.0** (a missing `mktemp` still writes scratch under the cache folder; a scratch directory is mode `0700`).

@@ -11,7 +11,7 @@ Public product review surface (peer of `tests/`).
 | `index.md` | Report index |
 | `reports/` | Dated review run reports |
 
-**Ship unit:** `src/dns-cli` (**VERSION 1.11.0**)  
+**Ship unit:** `src/dns-cli` (**VERSION 1.39.0**)  
 **Suite:** `./tests/run.sh`  
 **Last suite baseline:** see `reviews/test-plan.md`
 

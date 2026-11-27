@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-script-coding.md
-**Status**: Active (Version 1.2.0 — do-not-capture-read; own-or-point)
+**Status**: Active (Version 1.3.0 — `util_uname`; do-not-capture-read; own-or-point)
 **Area**: shell
 **Key**: `requirement-shell-script-coding`
 **id**: RQ-SHELL-SCRIPT-CODING
@@ -143,7 +143,8 @@ function_name() {
 ### 2.5 SSOT of values, input, output
 
 29. Important constants, defaults, and Config **MUST** have one source (script top / Config block). **MUST NOT** hardcode the same value in many places.  
-30. Command-line arguments, environment, and interactive input **MUST** be parsed in one place (`app_main` flag loop). After parse, helpers **MUST** consume internal variables only.  
+30. Command-line arguments, environment, and interactive input **MUST** be parsed in one place (`app_main`). After parse, helpers **MUST** consume internal variables only. The test-purpose switches `--uname-s WORD` and `--uname-a WORD` are that one parse: one walk before storage (so cache kind sees `-s`) and the same switches consumed in the flag loop. Both walks are the one parse. They are not a second parser. The operand is data. **MUST NOT** `eval` it or pass it to `sh -c`. Missing, empty, or dash-leading WORD dies with `Next:`. Last occurrence wins. `--uname-s WORD` with no verb is still empty argv.  
+30a. **`util_uname` is the only product read of a uname result.** Flags `-s`, `-a`, `-m`, `-o`, `-r`, or none. `DNS_CLI_UNAME_S` and `DNS_CLI_UNAME_A` inject the `-s` and `-a` lines for this run. `-m`, `-o`, `-r`, and a bare call run the real `uname`. An injected `-s` or `-a` does not require the `uname` binary. A missing `uname` binary returns **127** when the call is not an injected `-s` or `-a`. `command -v uname` **MAY** appear only inside `util_uname`. **MUST NOT** plant a PATH file named `uname`. `util_cache_host_kind` **MUST** call `util_uname -s`. `DNS_CLI_CACHE_HOST=linux|gitbash|mac` still wins before that read. `MSYSTEM` still forces gitbash before that read.  
 31. All user-facing and machine-readable output **MUST** go through `out_*`. **MUST NOT** use raw `echo` / `printf` for product messages outside approved output helpers. Full printer law: `requirement-shell-output-requirements`.
 
 ### 2.6 Nounset and `set -e` (this product)
@@ -300,10 +301,11 @@ fi
 
 | Date | Status | Note |
 |------|--------|------|
+| 2026-11-27 | Active 1.3.0 | `util_uname` is the only uname read. `--uname-s` / `--uname-a` are one parse (pre-pass plus the flag loop). **TP-UNAME** |
 | 2026-09-23 | Active 1.2.0 | Rule 37a: do-not-capture-read; `PROMPT_ASK_VALUE`; **TP-CLI-27** |
 | 2026-08-20 | Active 1.1.0 | Aligned to POSIX shell coding mold: function structure, SSOT of args, `.`/`command -v`, `set -e` ban, `set -u` adopted, `/dev/tty` open, rc `chown`, elev writing; peers still own printers/prefixes/TTY/prompt/temp/sudo bodies |
 | 2026-08-20 | Active 1.0.0 | Initial specialize-in home (thin own-or-point) |
 
-**Last Updated**: 2026-09-23  
+**Last Updated**: 2026-11-27  
 **Owner**: project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; **CIAO** (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).
